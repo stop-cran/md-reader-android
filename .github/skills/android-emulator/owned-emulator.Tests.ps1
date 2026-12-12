@@ -222,8 +222,10 @@ Describe 'Owned emulator stop' {
 
     It 'skips emu kill if the ports are no longer owned after the name check' {
         Mock Test-OwnedEmulatorPorts { $false }
+        Mock Write-Warning {}
         Stop-OwnedEmulator $script:emu
         Assert-MockCalled adb -Times 0 -Exactly -Scope It
+        Assert-MockCalled Write-Warning -Times 1 -Exactly -Scope It -ParameterFilter { $Message -like '*skipping emu kill*' }
         Assert-MockCalled Stop-OwnedEmulatorProcess -Times 1 -Exactly -Scope It -ParameterFilter { $Emulator -eq $script:emu }
     }
 
@@ -235,16 +237,39 @@ Describe 'Owned emulator stop' {
 }
 
 Describe 'Recorded-process cleanup' {
-    It 'still stops the identified pair when saving a newly discovered child fails' {
-        $emu = [pscustomobject]@{ Pid = 1234; ChildPid = 1235 }
+    It 'still stops the identified pair and reports listeners when saving a newly discovered child fails' {
+        $emu = [pscustomobject]@{ Pid = 1234; ChildPid = 1235; Port = 5554; Serial = 'emulator-5554' }
         Mock Register-OwnedEmulatorChild { throw 'Cannot save record' }
         Mock Get-OwnedEmulatorProcess { [pscustomobject]@{ Id = 1234 } }
         Mock Get-OwnedEmulatorChild { [pscustomobject]@{ ProcessId = 1235 } }
+        Mock Get-EmulatorPortListeners { 4321 }
         Mock Stop-Process {}
+        Mock Start-Sleep {}
+        Mock Write-Warning {}
 
         { Stop-OwnedEmulatorProcess $emu } | Should Throw 'Cannot save record'
         Assert-MockCalled Stop-Process -Times 2 -Exactly -Scope It
         Assert-MockCalled Stop-Process -Times 1 -Exactly -Scope It -ParameterFilter { $Id -eq 1234 }
         Assert-MockCalled Stop-Process -Times 1 -Exactly -Scope It -ParameterFilter { $Id -eq 1235 }
+        Assert-MockCalled Write-Warning -Times 1 -Exactly -Scope It -ParameterFilter { $Message -like '*PID 4321*' }
+    }
+
+    It 'keeps the original start failure when cleanup cannot save the record' {
+        Mock Get-RunningEmulators { @() }
+        Mock Get-NetTCPConnection { @() }
+        Mock New-EmulatorLauncher {
+            $launcher = [pscustomobject]@{ Id = $null; StartTime = $null }
+            $launcher | Add-Member ScriptMethod Start { $this.Id = 1234; $this.StartTime = [datetime]'2026-12-12T10:00:00Z'; $true }
+            $launcher | Add-Member ScriptMethod Dispose {}
+            $launcher
+        }
+        Mock Save-OwnedEmulatorRecord {}
+        Mock Get-Date { [datetime]'2026-12-12T10:00:00Z' }
+        Mock Register-OwnedEmulatorChild { throw 'Original start failure' }
+        Mock Stop-OwnedEmulatorProcess { throw 'Cannot save record' }
+        Mock Write-Warning {}
+
+        { Start-OwnedEmulator -Avd SaveFails -RecordPath 'unused.json' } | Should Throw 'Original start failure'
+        Assert-MockCalled Write-Warning -Times 1 -Exactly -Scope It -ParameterFilter { $Message -like '*Cannot save record*' }
     }
 }

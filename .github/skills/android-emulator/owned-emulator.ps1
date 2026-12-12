@@ -113,14 +113,12 @@ function Test-OwnedEmulator($Emulator) {
 function Stop-OwnedEmulatorProcess($Emulator) {
     # Never touches the serial: stops only the recorded launcher/child pair, and reports what it could not prove.
     if (-not $Emulator) { return }
-    try {
-        Register-OwnedEmulatorChild $Emulator
-    } finally {
-        # A failed record write must not prevent stopping an identified process.
-        $child = Get-OwnedEmulatorChild $Emulator
-        if ($child) { Stop-Process -Id $child.ProcessId -Force -ErrorAction SilentlyContinue }
-        if (Get-OwnedEmulatorProcess $Emulator) { Stop-Process -Id $Emulator.Pid -Force -ErrorAction SilentlyContinue }
-    }
+    # A failed record write must not prevent stopping an identified process or reporting what remains.
+    $recordError = $null
+    try { Register-OwnedEmulatorChild $Emulator } catch { $recordError = $_ }
+    $child = Get-OwnedEmulatorChild $Emulator
+    if ($child) { Stop-Process -Id $child.ProcessId -Force -ErrorAction SilentlyContinue }
+    if (Get-OwnedEmulatorProcess $Emulator) { Stop-Process -Id $Emulator.Pid -Force -ErrorAction SilentlyContinue }
     Start-Sleep 2
     if (Get-OwnedEmulatorChild $Emulator) {
         Write-Warning "Owned qemu child $($Emulator.ChildPid) of $($Emulator.Serial) is still running after Stop-Process."
@@ -131,6 +129,7 @@ function Stop-OwnedEmulatorProcess($Emulator) {
         Write-Warning ("Ports $($Emulator.Port)/$($Emulator.Port + 1) still have listeners (PID $($left -join ', ')); " +
             "not stopped because ownership is unproven ($what). Report it; do not kill by name or serial.")
     }
+    if ($recordError) { throw $recordError }
 }
 
 function Start-OwnedEmulator {
@@ -194,7 +193,10 @@ function Start-OwnedEmulator {
         try {
             if (-not $ok) {
                 if (-not $emulator.StartTime) { Set-OwnedEmulatorLaunchIdentity $emulator $launcher }
-                if ($emulator.StartTime) { Stop-OwnedEmulatorProcess $emulator }
+                # Keep the original failure; report a cleanup-time record error instead of replacing it.
+                if ($emulator.StartTime) {
+                    try { Stop-OwnedEmulatorProcess $emulator } catch { Write-Warning "Cleanup of $($emulator.Serial) reported: $($_.Exception.Message)" }
+                }
             }
         } finally {
             $launcher.Dispose()
@@ -203,10 +205,13 @@ function Start-OwnedEmulator {
 }
 
 function Stop-OwnedEmulator($Emulator) {
-    if ((Test-OwnedEmulator $Emulator) -and (Test-OwnedEmulatorPorts $Emulator)) {
+    $named = Test-OwnedEmulator $Emulator
+    if ($named -and (Test-OwnedEmulatorPorts $Emulator)) {
         adb -s $Emulator.Serial emu kill | Out-Null
         $p = Get-OwnedEmulatorProcess $Emulator
         if ($p) { $p.WaitForExit(60000) | Out-Null }
+    } elseif ($named) {
+        Write-Warning "Ports of $($Emulator.Serial) are no longer owned after the AVD-name check; skipping emu kill and stopping only the recorded processes."
     } elseif (-not (Get-OwnedEmulatorProcess $Emulator) -and (Get-OwnedEmulatorChild $Emulator)) {
         Write-Warning "Launcher $($Emulator.Pid) exited but its recorded qemu child $($Emulator.ChildPid) is still running; stopping that child only."
     }

@@ -108,7 +108,11 @@ turns into `device` continues the boot. Failure stops only this launch's
 recorded processes, so the helper never leaves a window open for approval.
 Owner-assisted setup is a separate, coordinated step outside the helper: the
 owner launches that AVD in a visible window, verifies the displayed host-key
-fingerprint against the host's `adbkey.pub` (normally `$HOME\.android\adbkey.pub`),
+fingerprint against the host key: the dialog shows the colon-separated MD5 of the
+base64-decoded key in `adbkey.pub` (AOSP `AdbDebuggingManager.getFingerprints`).
+With `ANDROID_USER_HOME` unset, that file is normally `$HOME\.android\adbkey.pub`:
+`([Security.Cryptography.MD5]::Create().ComputeHash([Convert]::FromBase64String((Get-Content "$HOME\.android\adbkey.pub" -Raw).Trim().Split(' ')[0])) | % { $_.ToString('X2') }) -join ':'`
+(derivation from source; not yet compared with a live dialog, #41). Then the owner
 ticks **Always allow from this computer**, taps **Allow** and closes the emulator.
 Then retry the helper with that now-authorized userdata.
 Missing/offline transports still use the bounded boot wait.
@@ -119,9 +123,11 @@ and Pester 3.4):
 Mocks are not live evidence.
 
 The #3 storage setup and screenshots used a manually launched, process/port-
-identified instance before integrating #13. The helper's live boot, losing
-launch and stop were verified in #16 (L-001); unauthorized-transport handling is
-still mock-only.
+identified instance before integrating #13. #16 ran the helper live (L-001):
+boot, a preflight-rejected second start, a sequential already-launched loser and
+`Stop-OwnedEmulator`. Still mock-only or probe-only: unauthorized-transport
+handling (#41), Ctrl+C before the first save, and the port-ownership rechecks.
+A simultaneous same-port/same-AVD race has not been run live.
 
 Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of trusting a serial or AVD name:
 
@@ -136,8 +142,8 @@ $s = $emu.Serial
 ```
 
 - Owned means all of: the `emulator.exe` this session started (PID and start time) is alive; only it or its recorded `qemu-system-*` child (PID and creation time; created after the launcher started) listens on the serial's console and adb ports; and the first trimmed `emu avd name` line matches the AVD. A parent PID match alone is never trusted: Windows keeps stale parent PIDs and reuses PIDs.
-- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified. It checks port ownership before boot polling and rechecks it before each targeted `sys.boot_completed` probe. Boot requires a successful result of exactly `1` and a final ownership/name check. On error or Ctrl+C, cleanup targets only the identified launch processes, even if Ctrl+C arrives before the first save. A hard kill of the shell skips cleanup; use the record if one was written and report any unproven listeners.
-- Startup inventory reads AVD names and rejects an already-running AVD without launching or stopping anything. If parallel sessions pass inventory at the same time, the losing launch exits on the AVD lock (observed in #16: about 13 s, on the next free port) and `Start-OwnedEmulator` throws `emulator process exited`, stopping only its own recorded processes without sending adb to either serial. Retry with an AVD that is not running.
+- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified. It checks port ownership before boot polling and rechecks it before each targeted `sys.boot_completed` probe. Boot requires a successful result of exactly `1` and a final ownership/name check. On error or Ctrl+C, cleanup targets only the identified launch processes, even if Ctrl+C arrives before the first save (probe/mock evidence only). A cleanup-time record error is reported as a warning so it does not hide the original failure. A hard kill of the shell skips cleanup; run the [cleanup check](#stop) on the record if one was written and report any unproven listeners.
+- Startup inventory reads AVD names and rejects an already-running AVD without launching or stopping anything. If parallel sessions pass inventory at the same time, a losing launch never owns the ports: `Start-OwnedEmulator` throws and stops only its own recorded processes without sending adb to either serial. In a staged #16 run (winner already booted, inventory bypassed), the loser took the next free port and exited on the AVD lock after 12-13 s (`emulator process exited`). In a truly simultaneous start both may pick the same port, so the loser can instead fail on foreign listeners or a timeout. Retry with an AVD that is not running.
 - After `emu kill`, the emulator may briefly leave its own `emulator -kill <qemu PID> -sleep 20` watchdog processes; they exit by themselves. Do not kill them.
 - Before app commands in a new shell, `Test-OwnedEmulator $emu` must return `True`; otherwise stop and start again.
 - `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; the helper passes both flags.
@@ -176,7 +182,7 @@ Stop-OwnedEmulator $emu   # `emu kill` only after ownership verifies; otherwise 
 ```
 
 If the launcher has exited, `Stop-OwnedEmulator` still stops a surviving qemu through its recorded identity and warns. Listeners it cannot prove are owned are reported, never killed; report them to the owner instead of killing by name or serial.
-The helper rechecks port ownership after the AVD-name check, immediately before asking adb for a graceful stop. These are separate operations, not an atomic guarantee.
+The helper rechecks port ownership after the AVD-name check, immediately before asking adb for a graceful stop; if that recheck fails it warns, skips `emu kill` and stops only the recorded processes (mock evidence only). These are separate operations, not an atomic guarantee.
 
 Cleanup check, also after a failed start (#32). The helper lookups suppress errors, so their empty output is not proof; every query here stops on error, and a recorded PID reused by another process counts as remaining, not as yours:
 

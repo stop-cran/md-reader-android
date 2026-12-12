@@ -97,10 +97,13 @@ the only evidence.
   - 2026-12-12, #23 guidance edit (`pr-workflow` step 5): PR #18 and PR #24 reviewer sessions used step 5 with the stop-cran comment-only route; neither reported a loading or fetch failure beyond L-010. Desktop customization listings and scoped-body application (#15) remain unverified.
   - 2026-12-12, #25: #5's fresh Play Store AVD was blocked on adb authorization, not a slow boot; see L-034 and L-040. The new checks use mocked adb/process operations only. No emulator was launched, so #16's remaining live verification and nits are unchanged.
   - 2026-12-12, #15: a fresh Desktop session saw the `applyTo` mappings but no scoped instruction bodies, before or after matching-path reads; edit triggers and platform-wide behavior are unverified. Recorded and handled in L-041.
-  - 2026-12-12, #16 live verification of the #16 helper (base `9176276`), in a coordinator-granted exclusive window. The `MdReader_API35` AVD, known to be authorized, was on the D: drive with the process-scoped variables above. Host free RAM was about 2.9 GB; the guest had 1536 MB. Scratch probe scripts in the session folder drove the helper; an `adb` wrapper recorded every adb call.
+  - 2026-12-12, #16 live verification in a coordinator-granted exclusive window. The probes dot-sourced helper blob `d05f88d` (this worktree's `owned-emulator.ps1` as committed in `b81eaf8`, rebased unchanged as `7e53290`; base `9176276` lacks it). Run 3's command line names the worktree helper. Runs 1-2 (18:08-18:17) followed that commit (17:03) with the helper unchanged, so they used the same blob by timing; their logs were not kept. The cleanup fixes after review A/B are mock-only. AVD: known-authorized `MdReader_API35` on D: with the process-scoped variables above, 1536 MB guest. Scratch probe scripts in the session folder drove the helper; an `adb` wrapper recorded every adb call.
     - Run 1: `Start-OwnedEmulator -BootTimeoutSec 600` returned `emulator-5554` (launcher 1276, qemu 23040) after 223 s. `Test-OwnedEmulator` returned True and `sys.boot_completed` was 1. A second start with a distinct record path was rejected in preflight with "AVD MdReader_API35 is already running". It sent only `devices` and `-s emulator-5554 emu avd name` and wrote no loser record. The first instance stayed owned with boot_completed=1. `Stop-OwnedEmulator` sent `emu avd name` and then `emu kill`; the serial, both recorded processes and both port listeners were gone.
-    - Run 2, the already-launched loser race: a fresh boot returned `emulator-5554` (launcher 24412, qemu 7944) after 163 s. Then, in this probe process only, inventory was replaced with an empty list so that a second same-AVD launch got past the preflight check. The loser started on the next free port, `emulator-5556` (launcher 22944, qemu 25472). After 13 s it exited on the AVD lock, and the helper threw "emulator process exited". It sent no adb command to either serial and left no loser process or listener. The first instance kept its ownership, and `sys.boot_completed` stayed 1. After `Stop-OwnedEmulator`, `adb devices` was empty and ports 5554-5557 were free. The emulator briefly left two of its own `emulator -kill 7944 -sleep 20` watchdog processes, which exited by themselves.
-    - Not run live: an unauthorized transport (owner authorization is needed to create unapproved userdata; the mock tests cover it), Ctrl+C before the first save (an in-process cancellation probe and mocks cover it), and the port-takeover rechecks (mocks only).
+    - Run 2, a staged sequential loser: a fresh boot returned `emulator-5554` (launcher 24412, qemu 7944) after 163 s. After that boot, inventory was replaced with an empty list in this probe process only, so a second same-AVD launch got past preflight. It took the next free port, `emulator-5556` (launcher 22944, qemu 25472), exited on the AVD lock after 13 s, and the helper threw "emulator process exited". It sent no adb command to either serial and left no loser process or listener. The first instance kept ownership and boot_completed=1. After `Stop-OwnedEmulator`, `adb devices` was empty and ports 5554-5557 were free. Two of the emulator's own `emulator -kill 7944 -sleep 20` watchdogs exited by themselves.
+    - Procedure gap in runs 1 and 2: each probe checked for no emulator process and an empty `adb devices` only before its first start. Free RAM (about 2.9 GB) was read once, outside the probes. Run 2's loser start had neither check, because its inventory was deliberately replaced. The coordinator requires both checks before every start, so run 3 repeated run 2 with them scripted.
+    - Run 3, run 2 repeated with checks before each start: before the winner, 4864 MB was free and `adb devices` was empty. The winner returned `emulator-5554` (launcher 23120, qemu 23908) after 87 s. Before the loser, 2649 MB was free and `adb devices` listed only `emulator-5554`. The loser `emulator-5556` (launcher 22956, qemu 1600) exited on the AVD lock after 12 s, sent no adb command and left no process or listener. The winner stayed owned with `sys.boot_completed`=1. After `Stop-OwnedEmulator`, `adb devices` was empty, the recorded processes were absent and ports 5554-5557 had no listeners. Two `emulator -kill 23908 -sleep 20` watchdogs then exited by themselves; 5427 MB was free. Start and stop PIDs were reported to the coordinator. Each attempt used a new GUID record directory. Process, listener and adb absence were checked directly, not with #32's exact cleanup-check script.
+    - Not run live: a simultaneous same-port/same-AVD race; unauthorized transport, debounce and its cleanup (needs owner-authorized unapproved userdata; tracked in [#41][issue-41], owner deferral pending); Ctrl+C before the first save (in-process cancellation probe and mocks); the port-ownership rechecks and cleanup-time record errors (mocks).
+    - Owner decision for the #16 helper and SKILL changes: pending owner approval of the reviewed snapshot. Outcome: not applied (pending reviews, owner approval and merge).
 
 ### L-002 Coordinator reflection and separate guidance track (2026-12-12)
 - Skill/file: `coordinator`, `pr-workflow`, maintenance instructions and review contract.
@@ -203,6 +206,7 @@ the only evidence.
 - Owner decision: pending — no recorded owner choice on a preflight or a threshold; [#23][batch].
 - Outcome: not applied (pending) — shared resource contention recurred; only one boot failure is documented.
 - Later effect (later_effect): unknown; no proposed preflight used.
+  - 2026-12-12, #16: free RAM was recorded before each start in run 3 (4864 MB before the first boot, 2649 MB before the loser while one 1536 MB guest ran) and once at about 2.9 GB for runs 1-2; all three boots succeeded (87-223 s). Successful boots at these levels do not establish a threshold; L-001.
   - 2026-12-12, #32: two separate observations. #6 restarted an emulator without telling the coordinator; its timing and reason are not established, so it is not evidence of memory pressure ([#6 reflection][ref-6-reflection]). [PR #31][pr31] records a memory-constrained launch decision for #7. A per-run preflight without a threshold is proposed in L-042; effect unknown.
 
 ### L-012 Measure scrolling without conflating host and reader costs (2026-12-12)
@@ -439,6 +443,7 @@ the only evidence.
 - Outcome: not applied (deferred to #25) — separate helper issue, record only.
 - Later effect (later_effect): unknown; no raw-state reproduction in #23.
   - 2026-12-12, #25: helper change proposed in PR #29 and recorded as L-040; mock-only evidence, still no raw-state reproduction on a live emulator.
+  - 2026-12-12, #16: live runs used only the known-authorized `MdReader_API35`; raw `unauthorized` was still not reproduced live. Tracked in [#41][issue-41]; owner deferral pending.
 
 ### L-035 Plan an owner touchpoint for Chrome first-run consent (2026-12-12)
 - Skill/file: `android-emulator`, live Share and Inspect and drive.
@@ -499,6 +504,7 @@ the only evidence.
 - Owner decision: pending for final substantive changes. #25's issue body records the owner's narrower decision (2026-12-12), relayed through the coordinator session rather than posted by stop-cran on GitHub, to reuse the already-authorized `MdReader_API35` for #5 instead of approving fresh userdata; do not infer final publication approval from that relay or the coordinator assignment.
 - Outcome: not applied (pending) — proposed in the #25 branch (`.github/skills/android-emulator/owned-emulator.ps1`, `SKILL.md` and `owned-emulator.Tests.ps1`); publication awaits independent reviews, owner approval and merge. No auth setting, key or AVD userdata changed.
 - Later effect (later_effect): unknown; mock regression evidence is not a subsequent real authorization/setup run or #16 live verification.
+  - 2026-12-12, #16: PR #29 merged as `9176276`, so the change is in main. #16's live helper runs (L-001) used authorized userdata and did not reach the unauthorized path; its live verification is tracked in [#41][issue-41] with owner deferral pending. #16 added a source-derived fingerprint command to the owner setup step (not compared with a live dialog). The record-only Outcome above is left as history.
 
 ### L-041 Scoped instruction bodies were not injected on matching reads (2026-12-12)
 - Skill/file: `.github/copilot-instructions.md` (claimed that topic rules "load automatically") and the four `.github/instructions/*.instructions.md`.
@@ -519,6 +525,7 @@ the only evidence.
 - Owner decision: pending — adoption of this wording awaits stop-cran's approval of the final reviewed #32 snapshot. Scope context only: the owner agreed to pursue #32 in the coordinator conversation ("Ok, agree, please proceed!"), as relayed in the [#32 body][issue-32] "Owner decision" section; that is not a decision comment on this proposal. No memory threshold was approved.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
 - Later effect (later_effect): unknown; no emulator run has used the new handoff.
+  - 2026-12-12, #16 (rebased onto #32 after its runs): run 3 reported the AVD, then the start and stop serials and PIDs to the coordinator, checked memory and `adb devices` before each start, and used a new GUID record directory per attempt. It confirmed absence of the recorded processes, listeners and serial directly rather than with the exact Stop-section cleanup-check script. Runs 1-2 predate that per-start check; L-001.
 
 ### L-043 Re-read current decisions immediately before publishing (2026-12-12)
 - Skill/file: `pr-workflow`, Open the PR; `coordinator`, Arrange review and landing.
@@ -585,6 +592,7 @@ the only evidence.
 [issue-25]: https://github.com/stop-cran/md-reader-android/issues/25
 [issue-26]: https://github.com/stop-cran/md-reader-android/issues/26
 [issue-33]: https://github.com/stop-cran/md-reader-android/issues/33
+[issue-41]: https://github.com/stop-cran/md-reader-android/issues/41
 [issue-30-comment]: https://github.com/stop-cran/md-reader-android/issues/30#issuecomment-7655015942
 [issue-32]: https://github.com/stop-cran/md-reader-android/issues/32
 [issue-32-review-a]: https://github.com/stop-cran/md-reader-android/issues/32#issuecomment-7655511989
