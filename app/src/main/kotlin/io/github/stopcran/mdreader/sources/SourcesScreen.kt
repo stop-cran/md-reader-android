@@ -72,12 +72,12 @@ import java.util.Date
 private const val SOURCE_SHEET_HEIGHT = 0.85f
 
 private class ReaderSelectionToolbar(private val delegate: TextContextMenuProvider) : TextContextMenuProvider {
-    private var dataProvider: TextContextMenuDataProvider? = null
+    private var dataProvider by mutableStateOf<TextContextMenuDataProvider?>(null)
 
     /** Resolves the reader list item holding the selection while its toolbar is visible. */
     var locate: ((TextContextMenuDataProvider) -> Any?)? = null
 
-    /** Key of the list item holding the selection, as of the last time the toolbar was shown. */
+    /** Key of the list item holding the current selection, located when its toolbar is first shown. */
     var item: Any? = null
 
     /** True when the list item holding the selection has left the visible items. */
@@ -88,9 +88,11 @@ private class ReaderSelectionToolbar(private val delegate: TextContextMenuProvid
         private set
 
     override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+        // Each block has its own provider. A re-show for the same selection may use stale on-screen bounds after
+        // the block scrolled away, so the item is located only once per selection.
+        if (dataProvider !== this.dataProvider) item = null
         this.dataProvider = dataProvider
-        // An unlocated selection (e.g. re-shown while its block is offscreen) keeps the item already recorded.
-        locate?.invoke(dataProvider)?.let { item = it }
+        if (item == null) item = locate?.invoke(dataProvider)
         showing = true
         try {
             delegate.showTextContextMenu(dataProvider)
@@ -129,6 +131,10 @@ private fun DismissSelectionScrolledAway(
             selection.offscreen = { false }
             selection.item = null
         }
+    }
+    LaunchedEffect(selection) {
+        // A cleared selection forgets its item, so the next one (even in a reused block node) is located afresh.
+        snapshotFlow { selection.hasSelection() }.collect { if (!it) selection.item = null }
     }
     LaunchedEffect(selection, listState) {
         // Only a shown toolbar counts: a handle drag hides it and may auto-scroll the block away mid-drag.

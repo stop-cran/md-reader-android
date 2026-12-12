@@ -183,8 +183,9 @@ not focus alone: focus can remain after a tap or Copy has already cleared the
 selection. The observer retains the data provider while the toolbar is temporarily
 hidden, so dragging a selection handle does not enable document navigation.
 LazyList keeps the focused block composed while it is offscreen, so a selection
-would outlive scrolling it away. The list item holding it is recorded when the
-toolbar is shown, and selection focus is cleared once that item leaves the
+would outlive scrolling it away. The list item holding it is recorded once per
+selection, when its toolbar is first shown (a later re-show may carry stale
+on-screen bounds), and selection focus is cleared once that item leaves the
 visible items; the next Back then navigates. This is a deliberate trade-off:
 scrolling the block back does not restore the selection. Clearing waits while the
 toolbar is hidden, so a selection-handle drag (or auto-scroll during it) that
