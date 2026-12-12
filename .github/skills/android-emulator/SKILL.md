@@ -178,7 +178,12 @@ Cleanup check, also after a failed start (#32). The helper lookups suppress erro
 
 ```powershell
 $e = Get-Content $rec -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop   # $rec: this attempt's record
-if (-not ($e.Pid -gt 0 -and $e.Port -ge 5554 -and $e.Port % 2 -eq 0 -and $e.Serial -ceq "emulator-$($e.Port)")) {
+# Validate types and ranges first: PowerShell would otherwise coerce strings in the comparisons below.
+$isId = { param($v) ($v -is [int] -or $v -is [long]) -and $v -gt 0 -and $v -le [int]::MaxValue }
+if (-not ((& $isId $e.Pid) -and $e.PSObject.Properties.Name -contains 'ChildPid' -and
+          ($null -eq $e.ChildPid -or (& $isId $e.ChildPid)) -and
+          ($e.Port -is [int] -or $e.Port -is [long]) -and $e.Port -ge 5554 -and $e.Port -le 65534 -and
+          $e.Port % 2 -eq 0 -and $e.Serial -ceq "emulator-$($e.Port)")) {
     throw "Launch record $rec is invalid; cleanup is unknown." }
 $procs = @(Get-CimInstance Win32_Process -ErrorAction Stop |
     Where-Object { $_.ProcessId -in @($e.Pid, $e.ChildPid) -or ($_.ParentProcessId -eq $e.Pid -and $_.Name -like 'qemu-system-*') })
