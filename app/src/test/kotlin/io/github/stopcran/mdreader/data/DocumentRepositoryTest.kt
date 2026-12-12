@@ -190,35 +190,35 @@ class DocumentRepositoryTest {
             release.countDown()
             executor.shutdownNow()
         }
+    }
 
-        @Test
-        fun `late refresh cannot overwrite a newer published version`() {
-            val url = "https://example.com/a.md"
-            val opened = repository.open(url)
-            val started = CountDownLatch(1)
-            val release = CountDownLatch(1)
-            val sequence = AtomicInteger()
-            val background = DocumentRepository(database, directory, HttpTransport { _, _ ->
-                val number = sequence.incrementAndGet()
-                if (number == 1) {
-                    started.countDown()
-                    check(release.await(10, TimeUnit.SECONDS)) { "Test refresh timed out" }
-                }
-                val text = if (number == 1) "# Older" else "# Newest"
-                HttpResult(200, text.toByteArray(), "text/plain", null, null)
-            }, resolver) { now }
-            val executor = Executors.newSingleThreadExecutor()
-            try {
-                val late = executor.submit<OpenDocument> { background.refresh(opened) }
-                assertTrue(started.await(10, TimeUnit.SECONDS))
-                assertEquals("# Newest", background.refresh(opened).text)
-                release.countDown()
-                assertEquals("# Newest", late.get(10, TimeUnit.SECONDS).text)
-                assertEquals("# Newest", background.open(url).text)
-            } finally {
-                release.countDown()
-                executor.shutdownNow()
+    @Test
+    fun `late refresh cannot overwrite a newer published version`() {
+        val url = "https://example.com/a.md"
+        val opened = repository.open(url)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val sequence = AtomicInteger()
+        val background = DocumentRepository(database, directory, HttpTransport { _, _ ->
+            val number = sequence.incrementAndGet()
+            if (number == 1) {
+                started.countDown()
+                check(release.await(10, TimeUnit.SECONDS)) { "Test refresh timed out" }
             }
+            val text = if (number == 1) "# Older" else "# Newest"
+            HttpResult(200, text.toByteArray(), "text/plain", null, null)
+        }, resolver) { now }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val late = executor.submit<OpenDocument> { background.refresh(opened) }
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            assertEquals("# Newest", background.refresh(opened).text)
+            release.countDown()
+            assertEquals("# Newest", late.get(10, TimeUnit.SECONDS).text)
+            assertEquals("# Newest", background.open(url).text)
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
         }
     }
 }
