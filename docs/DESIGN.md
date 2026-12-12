@@ -227,9 +227,8 @@ document cannot report into a newer visit. New text for the same token
 **D-009 Reader chrome and system navigation** — Reading has no app toolbar or
 document header. The status bar remains visible with theme-appropriate icons;
 safe drawing insets protect text and controls. Navigation-bar handling depends
-on the Android navigation mode (**proposed** deviation from "only the top bar",
-pending owner decision in the
-[#7 proposal](https://github.com/stop-cran/md-reader-android/issues/7#issuecomment-7655679727)):
+on the Android navigation mode (owner-approved deviation from "only the top bar",
+[#7 owner decision](https://github.com/stop-cran/md-reader-android/issues/7#issuecomment-7655975959)):
 - **Button navigation (3-button/2-button)**, detected by a non-zero tappable-element
   inset ignoring visibility on any side: while a document is open, request
   navigation-bar hiding with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; a system swipe

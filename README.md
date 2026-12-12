@@ -91,7 +91,7 @@ source/history list while it scrolls.
 The status bar remains visible. In 3-button/2-button navigation the navigation bar
 is requested hidden while reading and restored on home; a system swipe reveals it
 transiently. In gesture navigation the thin gesture indicator stays visible so
-system edge-swipe Back keeps working (proposal pending owner decision on #7). Permanent hiding is
+system edge-swipe Back keeps working ([owner decision on #7](https://github.com/stop-cran/md-reader-android/issues/7#issuecomment-7655975959)). Permanent hiding is
 not promised.
 The handle has an accessible **Open reader menu** action for TalkBack and other
 accessibility services. Physical-phone
