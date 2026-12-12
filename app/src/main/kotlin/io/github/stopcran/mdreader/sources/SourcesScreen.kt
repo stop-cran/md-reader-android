@@ -300,14 +300,16 @@ private fun SourceList(
 ) {
     Column(modifier.fillMaxSize()) {
         SourceStatus(state)
-        // Image status scrolls with the list: pinned beside the source status it could hide the URL controls.
+        // Image status scrolls with the list, after the URL controls: pinned beside the source status it could hide
+        // them, and before them a long failure list would delay reaching them. Stable keys keep the URL field's
+        // focus when the status item appears or disappears.
         LazyColumn(Modifier.weight(1f).testTag("source-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item(key = "ui:source-controls") { SourceControls(url, onUrlChange, onOpen, onPick, onFolder) }
             if (state.images.total > 0 || state.images.failures.isNotEmpty()) {
-                item { ImageStatus(state.images, onRetryImages) }
+                item(key = "ui:image-status") { ImageStatus(state.images, onRetryImages) }
             }
-            item { SourceControls(url, onUrlChange, onOpen, onPick, onFolder) }
-            item {
+            item(key = "ui:recents-header") {
                 Row {
                     Text(stringResource(R.string.recent_documents), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = onClear) { Text(stringResource(R.string.clear_history)) }

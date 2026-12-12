@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -24,6 +25,10 @@ class ImageStore(
     private val http: HttpTransport = UrlConnectionTransport(
         ImagePolicy.MAX_BYTES, ImagePolicy.contentTypes.joinToString(), TRANSFER_TIMEOUT_MS,
     ),
+    private val moveManifest: (File, File) -> Unit = { source, target ->
+        Files.move(source.toPath(), target.toPath(),
+            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    },
 ) {
     init {
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create image store" }
@@ -87,23 +92,32 @@ class ImageStore(
             FileOutputStream(temporary).use { it.write(bytes); it.fd.sync() }
             check(temporary.renameTo(file)) { "Cannot publish image bytes" }
             val meta = File(directory, "${key(url)}.meta")
-            val pending = File("${meta.path}.new")
-            try {
-                FileOutputStream(pending).use { it.write(file.name.toByteArray(Charsets.UTF_8)); it.fd.sync() }
-                // An explicit atomic replace: AtomicFile only logs a failed rename over an existing pointer.
-                Files.move(pending.toPath(), meta.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                check(readPointer(meta) == file.name) { "Cannot publish image metadata" }
-                published = true
-            } finally {
-                if (pending.isFile) delete(pending)
-            }
+            writeManifest(meta, file.name)
+            // Once the pointer moved, the new bytes are live: a failed readback must not delete them.
+            published = true
+            check(readPointer(meta) == file.name) { "Cannot publish image metadata" }
         } finally {
             if (temporary.exists()) delete(temporary)
             if (!published && file.exists()) delete(file)
         }
         old?.file?.takeIf { it != file }?.let(::delete)
         return StoredImage(file, bytes.size.toLong())
+    }
+
+    private fun writeManifest(meta: File, name: String) {
+        val pending = File("${meta.path}.new")
+        try {
+            FileOutputStream(pending).use { it.write(name.toByteArray(Charsets.UTF_8)); it.fd.sync() }
+            // An explicit atomic replace: AtomicFile only logs a failed rename over an existing pointer.
+            try {
+                moveManifest(pending, meta)
+            } catch (unsupported: AtomicMoveNotSupportedException) {
+                // Never fall back to a non-atomic replace: fail and keep the previous copy.
+                throw IOException("Atomic image manifest replace is not supported", unsupported)
+            }
+        } finally {
+            if (pending.isFile) delete(pending)
+        }
     }
 
     private fun readPointer(meta: File): String? {

@@ -410,7 +410,7 @@ class SourcesScreenTest {
         val listDp = (minOf(list.bottom, root.bottom) - maxOf(list.top, root.top)) / rule.density.density
         println("Short-sheet list=$list root=$root visible=${listDp}dp")
         assertTrue("Source list height: ${listDp}dp", listDp >= 96f)
-        rule.onNodeWithTag("source-list").performScrollToIndex(1)
+        rule.onNodeWithTag("source-list").performScrollToIndex(0)
         rule.onNodeWithText("Document URL", substring = true, useUnmergedTree = true).assertIsDisplayed()
     }
 

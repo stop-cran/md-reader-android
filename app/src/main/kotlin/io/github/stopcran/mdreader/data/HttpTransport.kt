@@ -79,7 +79,7 @@ class UrlConnectionTransport(
             onConnection(connection)
             try {
                 // A disconnect before connecting does not stop a later connect, so the flag is checked as well.
-                if (cancelled()) throw InterruptedIOException("Download cancelled")
+                ensureActive(cancelled)
                 connection.connectTimeout = TIMEOUT_MS
                 connection.readTimeout = TIMEOUT_MS
                 connection.instanceFollowRedirects = false
@@ -88,6 +88,8 @@ class UrlConnectionTransport(
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 val status = connection.responseCode
+                // Cancellation that raced the connect (a pre-connect disconnect is a no-op) stops here.
+                ensureActive(cancelled)
                 if (status in REDIRECTS) {
                     require(attempt < MAX_REDIRECTS) { "Too many redirects" }
                     val next = current.resolve(requireNotNull(connection.getHeaderField("Location")) {
@@ -138,10 +140,14 @@ private class GuardedInputStream(
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int = bounded { super.read(buffer, offset, length) }
 
     private inline fun bounded(read: () -> Int): Int {
-        if (cancelled()) throw InterruptedIOException("Download cancelled")
+        ensureActive(cancelled)
         if (deadline != null && System.nanoTime() - deadline > 0) {
             throw SocketTimeoutException("Transfer exceeded the time limit")
         }
         return read()
     }
+}
+
+private fun ensureActive(cancelled: () -> Boolean) {
+    if (cancelled()) throw InterruptedIOException("Download cancelled")
 }

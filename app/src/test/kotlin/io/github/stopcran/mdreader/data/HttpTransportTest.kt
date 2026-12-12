@@ -96,7 +96,7 @@ class HttpTransportTest {
 
     @Test
     fun `trickling image body is bounded by total transfer time`() {
-        trickle { port, _ ->
+        trickle { port, _, _ ->
             val started = System.nanoTime()
             assertThrows(SocketTimeoutException::class.java) {
                 UrlConnectionTransport(1_000_000, "image/png", 500).get("http://127.0.0.1:$port/i.png", emptyMap())
@@ -107,26 +107,34 @@ class HttpTransportTest {
 
     @Test
     fun `cancelling a trickling image download closes the connection promptly`() {
-        // Early and late cancellation cover both before-connect and mid-body interleavings.
-        for (wait in listOf(1L, 100L, 500L)) trickle { port, closed ->
+        // Early cancellation races the connect; the mid-body case waits until the body is actually streaming.
+        trickle { port, _, _ ->
             runBlocking {
-                val call = launch(Dispatchers.IO) {
-                    UrlConnectionTransport(1_000_000, "image/png").getCancellable("http://127.0.0.1:$port/i.png",
-                        emptyMap())
-                }
-                delay(wait)
+                val call = launch(Dispatchers.IO) { download(port) }
+                delay(1)
                 call.cancel()
                 withTimeout(3_000) { call.join() }
             }
-            if (wait >= 100) {
-                assertTrue("Server write did not fail after cancellation", closed.get(3, TimeUnit.SECONDS))
+        }
+        trickle { port, streaming, closed ->
+            runBlocking {
+                val call = launch(Dispatchers.IO) { download(port) }
+                streaming.get(5, TimeUnit.SECONDS)
+                delay(200)
+                call.cancel()
+                withTimeout(3_000) { call.join() }
             }
+            assertTrue("Server write did not fail after cancellation", closed.get(3, TimeUnit.SECONDS))
         }
     }
 
+    private suspend fun download(port: Int) =
+        UrlConnectionTransport(1_000_000, "image/png").getCancellable("http://127.0.0.1:$port/i.png", emptyMap())
+
     /** Sends one byte every 50 ms of a declared 1 MB body: never idle long enough for the read timeout. */
-    private fun trickle(block: (Int, CompletableFuture<Boolean>) -> Unit) {
+    private fun trickle(block: (Int, CompletableFuture<Unit>, CompletableFuture<Boolean>) -> Unit) {
         ServerSocket(0).use { server ->
+            val streaming = CompletableFuture<Unit>()
             val closed = CompletableFuture<Boolean>()
             val thread = Thread {
                 try {
@@ -135,16 +143,19 @@ class HttpTransportTest {
                         val output = socket.getOutputStream()
                         output.write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 1000000\r\n" +
                             "Connection: close\r\n\r\n").toByteArray())
+                        streaming.complete(Unit)
                         repeat(1_000_000) { output.write(0); output.flush(); Thread.sleep(50) }
                     }
                 } catch (_: IOException) {
                     closed.complete(true)
                 } catch (_: InterruptedException) {
                     closed.complete(false)
+                } catch (_: NoSuchElementException) {
+                    closed.complete(true)
                 }
             }.apply { isDaemon = true; start() }
             try {
-                block(server.localPort, closed)
+                block(server.localPort, streaming, closed)
             } finally {
                 thread.interrupt()
             }

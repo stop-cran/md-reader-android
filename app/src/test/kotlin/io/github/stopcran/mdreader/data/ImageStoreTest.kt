@@ -5,6 +5,12 @@ import io.github.stopcran.mdreader.core.ImagePolicy
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.net.ServerSocket
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
@@ -49,6 +55,62 @@ class ImageStoreTest {
     }
 
     @Test
+    fun `cancelling a trickling download disconnects and leaves no partial files`() = runBlocking {
+        val directory = temporary.newFolder()
+        val kept = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
+            .load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val before = directory.listFiles()!!.map { it.name }.toSet()
+        ServerSocket(0).use { server ->
+            val streaming = CompletableFuture<Unit>()
+            val closed = CompletableFuture<Boolean>()
+            Thread {
+                try {
+                    server.accept().use { socket ->
+                        socket.getInputStream().bufferedReader().lineSequence().first { it.isEmpty() }
+                        val output = socket.getOutputStream()
+                        output.write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 1000000\r\n" +
+                            "Connection: close\r\n\r\n").toByteArray())
+                        streaming.complete(Unit)
+                        while (true) { output.write(0); output.flush(); Thread.sleep(50) }
+                    }
+                } catch (_: IOException) {
+                    closed.complete(true)
+                } catch (_: NoSuchElementException) {
+                    closed.complete(true)
+                } catch (_: InterruptedException) {
+                    closed.complete(false)
+                }
+            }.apply { isDaemon = true; start() }
+            val remote = "http://127.0.0.1:${server.localPort}/slow.png"
+            val store = ImageStore(directory)
+            val job = launch(Dispatchers.IO) { store.load(remote, false, setOf(remote), ImagePolicy.DOCUMENT_BYTES) }
+            streaming.get(5, TimeUnit.SECONDS)
+            delay(200)
+            job.cancel()
+            withTimeout(3_000) { job.join() }
+            assertTrue(closed.get(3, TimeUnit.SECONDS))
+            assertNull(store.cached(remote))
+            assertEquals(kept, store.cached(url))
+        }
+        assertEquals(before, directory.listFiles()!!.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `unsupported atomic manifest replace fails publication and keeps the old copy`() = runBlocking {
+        val directory = temporary.newFolder()
+        val http = HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }
+        val old = ImageStore(directory, http).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val failing = ImageStore(directory, http) { source, _ ->
+            throw java.nio.file.AtomicMoveNotSupportedException(source.path, null, "no atomic move")
+        }
+        val failure = runCatching { failing.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES) }.exceptionOrNull()
+        assertTrue(failure.toString(), failure is IOException && failure.message!!.contains("Atomic"))
+        assertEquals(old, failing.cached(url))
+        assertEquals(listOf(old.file), directory.listFiles()!!.filter { it.extension == "image" })
+        assertTrue(directory.listFiles()!!.none { it.extension in listOf("new", "tmp") })
+    }
+
+    @Test
     fun `successful refresh replaces the pointer and removes the predecessor bytes`() = runBlocking {
         val directory = temporary.newFolder()
         val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
@@ -62,9 +124,13 @@ class ImageStoreTest {
     @Test
     fun `cancelled download does not publish late bytes`() = runBlocking {
         lateinit var job: Job
-        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
-            job.cancel()
-            HttpResult(200, png(), "image/png", null, null)
+        // Returns normally after cancellation, so only the check before publication can stop the late bytes.
+        val store = ImageStore(temporary.newFolder(), object : HttpTransport {
+            override fun get(url: String, headers: Map<String, String>) = error("Unused")
+            override suspend fun getCancellable(url: String, headers: Map<String, String>): HttpResult {
+                job.cancel()
+                return HttpResult(200, png(), "image/png", null, null)
+            }
         })
         job = launch(start = CoroutineStart.LAZY) { store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES) }
         job.start()
