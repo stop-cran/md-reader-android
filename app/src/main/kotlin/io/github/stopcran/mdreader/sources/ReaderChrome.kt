@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -51,6 +53,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import io.github.stopcran.mdreader.R
 import io.github.stopcran.mdreader.ReaderSettings
 import io.github.stopcran.mdreader.ReaderTheme
@@ -122,27 +126,35 @@ internal fun ReaderChrome(
             }
         }
     }
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        // Closed: no full-width open swipe over the text. Visible: scrim taps and swipes dismiss.
-        gesturesEnabled = visible,
-        drawerContent = {
-            ModalDrawerSheet(Modifier.fillMaxWidth(DRAWER_WIDTH).fillMaxHeight()) {
-                if (visible) {
-                    DrawerContents(state, parsed, listState, settings, onTheme, onJustify,
-                        onSources = { scope.launch { drawer.close(); onSources() } },
-                        onOpen = { url -> scope.launch { drawer.close(); onOpen(url) } },
-                        onPick = { scope.launch { drawer.close(); onPick() } },
-                        onClose = { scope.launch { drawer.close() } },
-                        onJump = { target -> scope.launch { drawer.close(); listState.scrollToBlock(target) } })
+    val layoutDirection = LocalLayoutDirection.current
+    // D-009 reserves the physical left edge, independent of the content's writing direction.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            // Closed: no full-width open swipe over the text. Visible: scrim taps and swipes dismiss.
+            gesturesEnabled = visible,
+            drawerContent = {
+                ModalDrawerSheet(Modifier.fillMaxWidth(DRAWER_WIDTH).fillMaxHeight().testTag("reader-drawer-sheet")) {
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                        if (visible) {
+                            DrawerContents(state, parsed, listState, settings, onTheme, onJustify,
+                                onSources = { scope.launch { drawer.close(); onSources() } },
+                                onOpen = { url -> scope.launch { drawer.close(); onOpen(url) } },
+                                onPick = { scope.launch { drawer.close(); onPick() } },
+                                onClose = { scope.launch { drawer.close() } },
+                                onJump = { target -> scope.launch { drawer.close(); listState.scrollToBlock(target) } })
+                        }
+                    }
+                }
+            },
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                val open = remember(drawer, scope) { { scope.launch { drawer.open() }; Unit } }
+                Box(Modifier.fillMaxSize().edgeSwipe(open)) {
+                    content()
+                    EdgeHandle(Modifier.align(AbsoluteAlignment.CenterLeft), open)
                 }
             }
-        },
-    ) {
-        val open = remember(drawer, scope) { { scope.launch { drawer.open() }; Unit } }
-        Box(Modifier.fillMaxSize().edgeSwipe(open)) {
-            content()
-            EdgeHandle(Modifier.align(Alignment.CenterStart), open)
         }
     }
     // Registered after the source screen's navigation handler: drawer Back never pops a visit,
@@ -207,9 +219,9 @@ private fun EdgeHandle(modifier: Modifier, onOpen: () -> Unit) {
                 role = Role.Button
                 onClick(label) { onOpen(); true }
             },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = AbsoluteAlignment.CenterLeft,
     ) {
-        Box(Modifier.padding(start = 2.dp).size(4.dp, 48.dp)
+        Box(Modifier.absolutePadding(left = 2.dp).size(4.dp, 48.dp)
             .background(MaterialTheme.colorScheme.outline))
     }
 }

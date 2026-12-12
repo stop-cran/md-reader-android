@@ -245,7 +245,10 @@ switching mode while the app is open takes effect. Android controls whether/when
 a bar is actually hidden. Do not promise permanent hiding or disable system navigation.
 
 The only drawer-opening swipe region is a 48 dp-wide, 96 dp-tall handle centered
-on the left edge of the safe reading viewport. A rightward swipe that starts
+on the physical left edge of the safe reading viewport in both LTR and RTL
+layouts. The marker, drawer side and system gesture exclusion stay on that
+same physical edge; reader and drawer contents retain their layout direction
+(#39). A rightward swipe that starts
 inside it, passes touch slop with horizontal dominance before the long-press
 timeout, opens the drawer; only that claimed swipe is consumed. The detector
 observes the Initial pass without consuming, so taps (including links),
