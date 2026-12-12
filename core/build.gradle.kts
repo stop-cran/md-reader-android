@@ -8,6 +8,11 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.tables)
+    implementation(libs.commonmark.strikethrough)
+    implementation(libs.commonmark.autolink)
+    implementation(libs.commonmark.task.list)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }

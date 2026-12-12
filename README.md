@@ -30,9 +30,11 @@ the checksum-pinned wrapper; dependencies are in `gradle/libs.versions.toml`.
 
 The second command configures only the pure Kotlin/JVM `:core` module and needs
 no Android SDK. Its check rejects Android dependencies and imports. `:app`
-contains the launcher placeholder and Compose UI smoke tests on Robolectric
-(API 26 and 35; API 36's Robolectric sandbox requires Java 21, unlike this JDK 17 build).
-Markdown reading and persistence are added by subsequent roadmap items.
+contains a bundled Markdown reader sample and Compose UI tests on Robolectric
+(API 26, 27 and 35; API 36's Robolectric sandbox requires Java 21, unlike this JDK 17 build).
+The standalone reader supports justified paragraphs, selectable text, link
+callbacks/copying and CommonMark/GFM blocks. Document sources, persistence,
+navigation, reader chrome and real images remain subsequent roadmap items.
 
 CI runs the same full command in **Build** and the SDK-free check in
 **Core (SDK-free)**, with wrapper validation and SHA-pinned actions.
@@ -46,9 +48,21 @@ Launch with `adb -s <owned-serial> shell monkey -p io.github.stopcran.mdreader 1
 Emulator ownership and the verified D-drive AVD setup:
 [android-emulator skill](.github/skills/android-emulator/SKILL.md).
 
+For repeatable long-document checks in the **debug APK only**, start
+`io.github.stopcran.mdreader/.reader.ReaderProbeActivity` with the owned serial:
+`adb -s <owned-serial> shell am start -n io.github.stopcran.mdreader/.reader.ReaderProbeActivity`.
+Its default fixture is 1,071,000 UTF-8 bytes of repeated headings/paragraphs;
+add `--ez singleBlock true` for a large single paragraph. It opens no supplied
+file or URL and is absent from release builds. Capture `dumpsys gfxinfo` after
+resetting it and scrolling; measured jank is evidence, not an assumed pass.
+
 Release builds are shrunk and unsigned unless the owner supplies local signing
 properties. See [docs/RELEASE.md](docs/RELEASE.md); no release key is bundled.
 
 ## License
 
 [Apache-2.0](LICENSE)
+
+Markdown dependencies: commonmark-java/extensions (BSD-2-Clause) and the
+transitive autolink-java (MIT). Their notices are packaged in
+[`app/src/main/assets/markdown-licenses.txt`](app/src/main/assets/markdown-licenses.txt).

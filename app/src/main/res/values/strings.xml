@@ -1,4 +1,11 @@
 <resources>
     <string name="app_name">MD Reader</string>
-    <string name="placeholder_message">Your offline Markdown reader is getting ready.</string>
+    <string name="reader_loading">Preparing Markdown…</string>
+    <string name="reader_failed">Markdown could not be rendered.</string>
+    <string name="link_clip_label">Markdown link</string>
+    <string name="link_copied">Link copied</string>
+    <string name="open_link">Open link: %1$s</string>
+    <string name="copy_link">Copy link: %1$s</string>
+    <string name="image_placeholder">Image: %1$s</string>
+    <string name="sample_link">Link callback: %1$s</string>
 </resources>
