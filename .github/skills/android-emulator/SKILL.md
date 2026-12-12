@@ -41,17 +41,21 @@ Before every start, including a restart:
   working alone). After a start, report this attempt's serial and PIDs
   (`$emu.Serial`, `$emu.Pid`, `$emu.ChildPid`; say which are unset). If the
   start failed, report the error, whether this attempt's record exists, its
-  PIDs if any, and any helper cleanup warning. Nothing launched only when the
-  helper threw `AVD … is already running` (it checks that before launching).
-  Any other failure without a readable record may have launched a process:
-  cleanup is unknown.
-- After a stop or failed start, run the [cleanup check](#stop) on this
-  attempt's record. Cleanup is confirmed only when every query in it succeeds
-  and it reports no processes, no listeners and transport `missing`. Otherwise
-  report what remains or could not be checked as unresolved and keep the
-  record; a vanished serial alone proves nothing. Never stop, reuse,
-  reconfigure or otherwise change a process, listener or emulator you cannot
-  prove is yours. (#32)
+  PIDs if any, and any helper cleanup warning.
+- End each attempt with exactly one of these reports:
+  - **No launch**: the helper threw `AVD … is already running`, which it
+    checks before launching. Skip the cleanup check. This says nothing about
+    whether another session's running AVD is available.
+  - **Cleanup confirmed**: after a stop or any other failed start, the
+    [cleanup check](#stop) read a valid record for this attempt, every query
+    succeeded, and it printed `0; 0; missing`. Report the record's serial and
+    PIDs with that output.
+  - **Unresolved**: anything else, including a missing or invalid record, a
+    failed query, or remaining processes or listeners. Report what remains or
+    could not be checked, keep the record, and the resource stays held. A
+    vanished serial alone proves nothing.
+- Never stop, reuse, reconfigure or otherwise change a process, listener or
+  emulator you cannot prove is yours. (#32)
 
 ## Start
 
@@ -173,7 +177,9 @@ If the launcher has exited, `Stop-OwnedEmulator` still stops a surviving qemu th
 Cleanup check, also after a failed start (#32). The helper lookups suppress errors, so their empty output is not proof; every query here stops on error, and a recorded PID reused by another process counts as remaining, not as yours:
 
 ```powershell
-$e = Get-Content $rec -Raw | ConvertFrom-Json
+$e = Get-Content $rec -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop   # $rec: this attempt's record
+if (-not ($e.Pid -gt 0 -and $e.Port -ge 5554 -and $e.Port % 2 -eq 0 -and $e.Serial -ceq "emulator-$($e.Port)")) {
+    throw "Launch record $rec is invalid; cleanup is unknown." }
 $procs = @(Get-CimInstance Win32_Process -ErrorAction Stop |
     Where-Object { $_.ProcessId -in @($e.Pid, $e.ChildPid) -or ($_.ParentProcessId -eq $e.Pid -and $_.Name -like 'qemu-system-*') })
 $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -in $e.Port, ($e.Port + 1))
