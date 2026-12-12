@@ -74,6 +74,11 @@ class SourcesViewModel internal constructor(
     private var opening: Job? = null
     private var pending = Pending.LOAD
 
+    /**
+     * False from start-up until a stack is first shown or the restore finds none: until then the persisted stack
+     * is the one to keep, and the empty displayed one must not overwrite it.
+     */
+    private var displayedAuthoritative = false
     private var pendingPosition: Pair<String, ReadingPosition>? = null
     private var checkpoint: Job? = null
 
@@ -135,9 +140,9 @@ class SourcesViewModel internal constructor(
     private fun cancelPending() {
         opening?.cancel()
         mutableState.value = mutableState.value.copy(loading = false)
-        // The cancelled navigation may already have written its stack; the displayed one is authoritative.
-        // A cancelled restore wrote nothing, so the persisted stack is kept for the next start.
-        if (pending != Pending.RESTORE) {
+        // The cancelled navigation may already have written its stack; the displayed one is authoritative once a
+        // stack was shown. Before that (a restore, or loads replacing it), the persisted stack is kept.
+        if (displayedAuthoritative) {
             val displayed = mutableState.value.session
             persist { readingState.saveSession(displayed) }
         }
@@ -236,6 +241,7 @@ class SourcesViewModel internal constructor(
             val session = withContext(Dispatchers.IO) { readingState.session() }
             val visit = session.current
             if (visit == null) {
+                displayedAuthoritative = true
                 mutableState.value = mutableState.value.copy(loading = false)
                 return@startOpening
             }
@@ -301,6 +307,7 @@ class SourcesViewModel internal constructor(
     ) {
         if (persistSession) withContext(writer) { readingState.saveSession(session) }
         val visit = requireNotNull(session.current)
+        displayedAuthoritative = true
         mutableState.value = mutableState.value.copy(
             document = document, session = session, loading = false, openingToken = token,
             initialFragment = visit.fragment.takeIf { visit.fragmentPending },

@@ -169,20 +169,26 @@ pending, and its own position, so the same document can appear twice with
 different positions. Explicit openings (URL entry, recents, picker, VIEW/Share)
 start a new root (owner decision); the previous document keeps its per-document
 position. In-app Markdown links and in-document `#anchor` links push a visit.
-Back (button and predictive gesture via `BackHandler`) restores the previous
+Back (button and predictive gesture, through a `SourcesScreen` back callback
+that forwards Back it does not handle) restores the previous
 visit's own position, never its original fragment; Back at the root closes the
 document once the closed state is persisted, so a restart shows the home screen.
 Back while a load or in-document link push is pending (including an initial load
 from home) cancels it instead of popping and re-persists the displayed stack; a
 new navigation that replaces a pending one does the same before it starts, so a
-replaced push or close whose write already landed is overwritten. A cancelled or
-replaced start-up restore keeps the persisted stack. A pending root close, or a
+replaced push or close whose write already landed is overwritten. The displayed
+stack is re-persisted only once a stack was shown (or the restore found none):
+a cancelled or replaced start-up restore, including loads replacing each other
+before anything is shown, keeps the persisted stack. A pending root close, or a
 pending return to an earlier visit of the same document, is not cancelled by a
 repeated Back, so pressing Back twice to leave stays closed. Back
 that reaches the home screen (a predictive gesture started while a start-up
 restore was loading is still delivered after the handler is disabled) is not
 consumed: it is forwarded, on the next main-loop turn, to the next Back handler,
 normally the system default, so the gesture leaves the app as on any home screen.
+The forward is skipped if the callback was removed, its owner is below STARTED
+or a document re-enabled it meanwhile; the callback then re-reads its enabled
+state itself rather than waiting for a recomposition.
 In-document link pushes, returns to an earlier visit of the same document and
 closes keep the displayed document's attention and permission notices and show
 no progress indicator. The stack is

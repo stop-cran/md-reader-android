@@ -182,6 +182,29 @@ class SourcesViewModelTest {
     }
 
     @Test
+    fun `loads replacing each other over a start-up restore keep the persisted stack`() {
+        val repository = repository(HttpTransport { url, _ ->
+            if (url.endsWith("y.md")) throw IOException("Y unavailable") else result("# ${url.substringAfterLast('/')}")
+        })
+        val model = model(repository)
+        model.open("https://example.com/a.md")
+        idle(model)
+        model.follow("https://example.com/b.md")
+        idle(model)
+        val kept = ReadingStateStore(database).session().visits.map { it.id }
+        assertEquals(2, kept.size)
+
+        // Restart: the restore is replaced by a load, which is replaced by a failing one, all before any is shown.
+        val restarted = model(repository, settle = false)
+        assertTrue("restore still pending", restarted.state.value.loading)
+        restarted.open("https://example.com/x.md")
+        restarted.open("https://example.com/y.md")
+        idle(restarted)
+        assertNull(restarted.state.value.document)
+        assertEquals(kept, ReadingStateStore(database).session().visits.map { it.id })
+    }
+
+    @Test
     fun `restart rebuilds the whole stack with each visit's own position`() {
         val repository = repository(HttpTransport { url, _ -> result("# ${url.substringAfterLast('/')}") })
         val model = model(repository)
@@ -399,7 +422,12 @@ class SourcesViewModelTest {
             writer.awaitQueued(1)
             assertFalse(model.state.value.loading)
             assertEquals("Refresh failed", model.state.value.error)
-            model.back()
+            val queued = writer.queued()
+            val displayed = model.state.value
+            assertTrue(model.back())
+            // The second Back neither cancels, re-saves nor pops further.
+            assertSame(displayed, model.state.value)
+            assertEquals(queued, writer.queued())
             writer.release()
             idle(model)
             assertEquals(listOf(root.id), model.state.value.session.visits.map { it.id })
@@ -443,13 +471,12 @@ class SourcesViewModelTest {
 
         fun awaitQueued(count: Int) = pumpUntil { executor.queue.size >= count }
 
-        /** Waits, without running main-looper work, until every queued write has finished. */
+        fun queued() = executor.queue.size
+
+        /** Waits, without running main-looper work, until every write queued so far has finished. */
         fun awaitDrained() {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-            while (executor.queue.isNotEmpty() || executor.activeCount > 0) {
-                check(System.nanoTime() < deadline) { "Writer did not drain" }
-                Thread.sleep(5)
-            }
+            // The writer is single-threaded and FIFO, so a sentinel completing means all earlier writes did.
+            executor.submit {}.get(10, TimeUnit.SECONDS)
         }
 
         fun release() = release.countDown()
@@ -467,7 +494,11 @@ class SourcesViewModelTest {
     private fun repository(http: HttpTransport) = DocumentRepository(database, directory, http,
         GitHubRefResolver { _, _, _ -> error("Not a GitHub source") })
 
-    private fun model(repository: DocumentRepository, writer: CoroutineDispatcher? = null): SourcesViewModel {
+    private fun model(
+        repository: DocumentRepository,
+        writer: CoroutineDispatcher? = null,
+        settle: Boolean = true,
+    ): SourcesViewModel {
         val model = if (writer == null) {
             SourcesViewModel(RuntimeEnvironment.getApplication(), { repository }, { ReadingStateStore(database) })
         } else {
@@ -476,7 +507,7 @@ class SourcesViewModelTest {
         }
         store.put("sources-${++models}", model)
         scope = model.viewModelScope.coroutineContext[Job]
-        pumpUntil { scope!!.children.none { !it.isCompleted } }
+        if (settle) pumpUntil { scope!!.children.none { !it.isCompleted } }
         return model
     }
 

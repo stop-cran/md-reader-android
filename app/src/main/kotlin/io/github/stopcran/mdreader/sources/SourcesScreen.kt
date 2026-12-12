@@ -3,6 +3,7 @@ package io.github.stopcran.mdreader.sources
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.stopcran.mdreader.R
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
@@ -67,22 +69,41 @@ private fun ForwardingBackHandler(enabled: Boolean, onBack: () -> Boolean) {
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnBack by rememberUpdatedState(onBack)
-    val callback = remember(dispatcher) {
-        object : OnBackPressedCallback(enabled) {
-            override fun handleOnBackPressed() {
-                if (!currentOnBack()) {
-                    isEnabled = false
-                    // A nested dispatch is not delivered while this one runs; forward on the next main-loop turn,
-                    // unless a newly shown document re-enabled this handler meanwhile.
-                    Handler(Looper.getMainLooper()).post { if (!isEnabled) dispatcher?.onBackPressed() }
-                }
-            }
+    val currentEnabled by rememberUpdatedState(enabled)
+    val callback = remember(dispatcher, lifecycleOwner) {
+        ForwardingCallback(enabled, { currentOnBack() }, { currentEnabled }) {
+            dispatcher?.takeIf { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         }
     }
     SideEffect { callback.isEnabled = enabled }
     DisposableEffect(dispatcher, lifecycleOwner, callback) {
         dispatcher?.addCallback(lifecycleOwner, callback)
-        onDispose { callback.remove() }
+        callback.registered = true
+        onDispose {
+            callback.registered = false
+            callback.remove()
+        }
+    }
+}
+
+private class ForwardingCallback(
+    enabled: Boolean,
+    private val onBack: () -> Boolean,
+    private val enabledNow: () -> Boolean,
+    private val forwardTo: () -> OnBackPressedDispatcher?,
+) : OnBackPressedCallback(enabled) {
+    var registered = false
+
+    override fun handleOnBackPressed() {
+        if (onBack()) return
+        isEnabled = false
+        // A nested dispatch is not delivered while this one runs; forward on the next main-loop turn, only if this
+        // handler is still registered, its owner is at least started and no document re-enabled it meanwhile.
+        Handler(Looper.getMainLooper()).post {
+            if (registered && !enabledNow()) forwardTo()?.onBackPressed()
+            // Restore from the latest state rather than waiting for a recomposition.
+            isEnabled = registered && enabledNow()
+        }
     }
 }
 
