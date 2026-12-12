@@ -19,6 +19,25 @@ This route is the default: deviate only within the ownership rules below, report
 - Never kill, wipe, reconfigure or reuse an emulator or AVD you did not start; never kill emulators by process name; always pass `-s $s` to adb.
 - **Stop your emulator as soon as you no longer need it**, and before ending the session.
 
+## Preflight and handoff (each run)
+
+Before every start, including a restart:
+
+- Confirm you hold the emulator window your coordinator assigned (see
+  [coordinator](../coordinator/SKILL.md) step 4). Without one in coordinated
+  work, ask; do not wait silently or launch anyway.
+- Record available host memory (`Get-CimInstance Win32_OperatingSystem`,
+  `FreePhysicalMemory` in KiB), running emulators (`Get-RunningEmulators`,
+  after dot-sourcing the helper below) and active builds you know of. No fixed
+  free-memory threshold is established here: if conditions look constrained,
+  report them and agree the next step with the coordinator; a threshold is an
+  owner decision for the run.
+- In coordinated work, tell the coordinator the AVD before each start; after it
+  starts, the serial and launcher/qemu PIDs (`$emu.Serial`, `$emu.Pid`,
+  `$emu.ChildPid`), or, if it failed, the error and the launch-record PIDs the
+  helper stopped; after each stop, whether `adb devices` still lists the
+  serial. Never stop a process you did not start to free memory. (#32)
+
 ## Start
 
 ### Dedicated D-drive AVD (verified for #3)

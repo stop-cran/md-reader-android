@@ -6,7 +6,7 @@ Closes #<!-- issue -->
 
 ## Validation evidence
 
-<!-- Commands run and their results, emulator screenshots/logs. Required: the full gate and SDK-free core commands in .github/copilot-instructions.md ("Build and test"). State clearly if not run. -->
+<!-- Commands and steps run, the full SHA they describe, and results. Required: the full gate and SDK-free core commands in .github/copilot-instructions.md ("Build and test"). State clearly if not run. Session-only screenshots/logs are lost on archival: describe what they showed; attach media only when useful and safe. -->
 
 ## Not tested on a real device
 

@@ -42,17 +42,24 @@ boundaries when deviating and report what changed and why.
    Repository trust and external-service dialogs remain the owner's decisions.
 4. **Coordinate resources.** Before scheduling heavy builds or an emulator,
    inspect active sessions with `get_sessions_status` and agree which child owns
-   the resource. Do not prescribe a machine-wide parallelism limit without
+   the resource. Name the owning child and its window (which emulator or heavy
+   build it may run, until it reports the stop) in that child's session. Do not
+   prescribe a machine-wide parallelism limit or memory threshold without
    evidence and owner approval. Delegate emulator launch, validation and shutdown
    to its owning child using [android-emulator](../android-emulator/SKILL.md);
-   an AVD name, port or existing process is not proof of ownership.
+   an AVD name, port or existing process is not proof of ownership. Check each
+   reported start/stop against the window; ask about an unannounced restart.
+   (#32)
 5. **Arrange review and landing.** Follow `pr-workflow` for identity, signed
    commits, validation, PR publication and merge gates. Use the
    [review contract](../../../docs/review-agents.md) for facets and independent
    reviewer sessions; do not make the author its own reviewer. The author
    adjudicates findings on the PR and obtains re-review when required.
    Respect issue-specific publication/approval restrictions (including pre-PR
-   review of a signed snapshot); retain reports on the issue and link them on
+   review of a signed snapshot). When a decision on the issue supersedes the
+   kickoff, tell the child and point to that comment; the child re-reads the
+   issue before publishing (`pr-workflow` step 4). Retain reports on the issue
+   and link them on
    the eventual PR. If main changes, reconcile before landing and identify the
    new revision and any required re-review. Merge only within the owner's
    delegation; an explicit no-merge instruction overrides the default.
@@ -67,9 +74,15 @@ boundaries when deviating and report what changed and why.
    archival.
 7. **Close honestly.** Verify merge, resource shutdown and no uncommitted,
    unpushed or ongoing work before `archive_session` on an eligible child.
+   You can archive only sessions you created or coordinate: reviewer sessions
+   are archived by whoever started them once their reports are recorded
+   ([pr-workflow](../pr-workflow/SKILL.md) step 6); then archive the child.
    Preserve an unmerged PR/session or unresolved work and state the blocker.
-   Update the parent roadmap only from confirmed merged or explicitly deferred
-   results, then report issue/PR links, full SHA and unresolved decisions.
+   Link follow-up issues on the completed issue. If the merge applied or
+   superseded a lesson entry still marked pending, record that Outcome and
+   later_effect correction on the guidance track. Update the parent roadmap
+   only from confirmed merged or explicitly deferred results, then report
+   issue/PR links, full SHA and unresolved decisions. (#32)
 
 ## Guidance track
 
