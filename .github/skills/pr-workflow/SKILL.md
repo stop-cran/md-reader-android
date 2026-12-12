@@ -34,8 +34,15 @@ Steps run in PowerShell on Windows. `<N>` is the issue number, `<PR>` the PR num
 
 ## 4. Open the PR
 
-- `gh pr create -R stop-cran/md-reader-android --base main --title "<title>" --body-file <file>`; body follows `.github/pull_request_template.md` and contains `Closes #<N>`.
+- **Preflight, immediately before `gh pr create`** (kickoff text or a compacted summary may be stale):
+  - Re-read the issue body and comments (`gh issue view <N> -R stop-cran/md-reader-android --comments`) for its publication order and owner decisions, including any review required before publication (see [substantive guidance changes](../../../docs/review-agents.md#substantive-guidance-changes)) and any owner approval the issue requires in addition.
+  - `git remote get-url origin` identifies `github.com/stop-cran/md-reader-android`; `git ls-remote --exit-code origin refs/heads/<branch>` returns exactly one ref whose full SHA is the commit you intend to publish.
+  - When the issue requires review before publication: that SHA equals the reviewed SHA, the required reports name it, and `git fetch origin main` followed by `git rev-parse FETCH_HEAD` equals the base recorded with the reviewed snapshot. If either moved, reconcile and get the required review for the new head first.
+  - When the issue requires owner approval before publication: the recorded approval names that SHA; otherwise obtain it for that head. If the issue requires approval after review, the approval must also come after the required reviews of that head and base.
+  - If any of these reads or fetches fails or disagrees, stop and report; do not publish. (#32, L-022)
+- `gh pr create -R stop-cran/md-reader-android --base main --head <branch> --title "<title>" --body-file <file>`; body follows `.github/pull_request_template.md` and contains `Closes #<N>`.
 - Validation evidence (#3): run the full gate and SDK-free core commands from [Build and test](../../copilot-instructions.md#build-and-test); record each result, emulator evidence and real-device limitations.
+- Keep evidence durable and SHA-scoped: name the full SHA each result describes, with the method (commands or steps) and the observed result, on the PR or issue. Files kept only in a session (screenshots, logs) are not durable review evidence and cannot be the sole evidence; describe what they showed. Attach media only when it adds something and contains nothing private. (#32, L-030)
 
 ## 5. Independent review (separate nested session)
 
@@ -53,9 +60,10 @@ The author adjudicates every finding on the PR (fixed / deferred to new issue / 
 
 ## 6. Merge and clean up
 
+- A failed required check blocks merge until it passes on the head being merged. Record the run link, failing step and observed error on the PR, and classify it as infrastructure (e.g. a dependency download returning HTTP 429 before code checks ran), a code finding, or unknown when the cause is not established. An infrastructure failure is not a code defect, but it is not a pass either. Do not re-run merely to get a green result: a re-run needs evidence that it can help **and** either the owner's approval for this case or an owner-approved policy for that check; record it as another observation, not a fix. (#32)
 - Merge only when the gates in `.github/copilot-instructions.md` hold: `gh pr merge <PR> -R stop-cran/md-reader-android --squash`. Do not pass `--delete-branch`: the repo deletes head branches on merge, and the local checkout of `main` fails inside a worktree.
 - Before archival, the coordinator collects the task-specific read-only reflection and preserves findings using [coordinator](../coordinator/SKILL.md). (#19)
-- The coordinator archives the finished nested session (this removes its worktree). Only manually created worktrees are removed with `git worktree remove <path>`, run from outside them.
+- `archive_session` works only on sessions the caller created or coordinates. A session is eligible only when it is finished, its reports are recorded on the PR or issue, and it has no ongoing or persistent work, unmerged open PR, active Agent merge or automation; otherwise keep it and state why. Whoever started a reviewer session archives it once eligible and no delta review is still expected from it. Then the coordinator archives the finished nested session under the same check (this removes its worktree). Only manually created worktrees are removed with `git worktree remove <path>`, run from outside them. (#32)
 - Shut down any emulator this session started.
 - Before ending any session, report uncommitted, unpushed, unreviewed or unmerged work explicitly.
 

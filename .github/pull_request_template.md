@@ -6,7 +6,7 @@ Closes #<!-- issue -->
 
 ## Validation evidence
 
-<!-- Commands run and their results, emulator screenshots/logs. Required: the full gate and SDK-free core commands in .github/copilot-instructions.md ("Build and test"). State clearly if not run. -->
+<!-- Commands and steps run, the full SHA they describe, and results. Required: the full gate and SDK-free core commands in .github/copilot-instructions.md ("Build and test"). State clearly if not run. Durable evidence rules: .github/skills/pr-workflow/SKILL.md step 4. -->
 
 ## Not tested on a real device
 

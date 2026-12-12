@@ -19,6 +19,44 @@ This route is the default: deviate only within the ownership rules below, report
 - Never kill, wipe, reconfigure or reuse an emulator or AVD you did not start; never kill emulators by process name; always pass `-s $s` to adb.
 - **Stop your emulator as soon as you no longer need it**, and before ending the session.
 
+## Preflight and handoff (each run)
+
+Before every start, including a restart:
+
+- In coordinated work, confirm you hold the emulator window your coordinator
+  assigned (see [coordinator](../coordinator/SKILL.md) step 4); without one,
+  ask, do not wait silently or launch anyway.
+- Record available host memory (`Get-CimInstance Win32_OperatingSystem`,
+  `FreePhysicalMemory` in KiB), running emulators (`Get-RunningEmulators`,
+  after dot-sourcing the helper below; its `emu avd name` query of each listed
+  serial is a read-only identity check) and active builds you know of. This is
+  a partial inventory, not proof the host is idle. No fixed free-memory
+  threshold is established here: if conditions look constrained, report them
+  and pause for the coordinator, or the owner when working alone; a threshold
+  is an owner decision for the run.
+- Use a new, collision-resistant `-RecordPath` for each attempt (a GUID name,
+  as in the Start example) and keep earlier records until their cleanup is
+  confirmed, so a record is never mistaken for another attempt's.
+- Report the AVD before each start (to the coordinator, or in your session when
+  working alone). After a start, report this attempt's serial and PIDs
+  (`$emu.Serial`, `$emu.Pid`, `$emu.ChildPid`; say which are unset). If the
+  start failed, report the error, whether this attempt's record exists, its
+  PIDs if any, and any helper cleanup warning.
+- End each attempt with exactly one of these reports:
+  - **No launch**: the helper threw `AVD … is already running`, which it
+    checks before launching. Skip the cleanup check. This says nothing about
+    whether another session's running AVD is available.
+  - **Cleanup confirmed**: after a stop or any other failed start, the
+    [cleanup check](#stop) read a valid record for this attempt, every query
+    succeeded, and it printed `0; 0; missing`. Report the record's serial and
+    PIDs with that output.
+  - **Unresolved**: anything else, including a missing or invalid record, a
+    failed query, or remaining processes or listeners. Report what remains or
+    could not be checked, keep the record, and the resource stays held. A
+    vanished serial alone proves nothing.
+- Never stop, reuse, reconfigure or otherwise change a process, listener or
+  emulator you cannot prove is yours. (#32)
+
 ## Start
 
 ### Dedicated D-drive AVD (verified for #3)
@@ -89,7 +127,7 @@ Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of t
 . .\.github\skills\android-emulator\owned-emulator.ps1   # dot-source again in every new shell
 & "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -list-avds
 Get-RunningEmulators                           # serials and AVDs already running: never launch one of these
-$rec = '<session files dir>\emulator.json'      # this session's own files dir, never a shared path
+$rec = "<session files dir>\emulator-$([guid]::NewGuid()).json"   # this session's own files dir, new per attempt
 $emu = Start-OwnedEmulator -Avd '<AvdName>' -RecordPath $rec   # throws if the AVD is running or ownership is not proven
 $s = $emu.Serial
 # in later shells, or after an interrupted start: $emu = Get-Content $rec -Raw | ConvertFrom-Json
@@ -132,13 +170,30 @@ adb -s $s shell am start -a android.intent.action.SEND -t text/plain --es androi
 
 ```powershell
 Stop-OwnedEmulator $emu   # `emu kill` only after ownership verifies; otherwise stops only the recorded launcher/qemu pair
-adb devices               # confirm $s is gone
 ```
 
 If the launcher has exited, `Stop-OwnedEmulator` still stops a surviving qemu through its recorded identity and warns. Listeners it cannot prove are owned are reported, never killed; report them to the owner instead of killing by name or serial.
 
+Cleanup check, also after a failed start (#32). The helper lookups suppress errors, so their empty output is not proof; every query here stops on error, and a recorded PID reused by another process counts as remaining, not as yours:
+
 ```powershell
-Remove-Item $rec          # after the stop succeeded
+$e = Get-Content $rec -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop   # $rec: this attempt's record
+# Validate types and ranges first: PowerShell would otherwise coerce strings in the comparisons below.
+$isId = { param($v) ($v -is [int] -or $v -is [long]) -and $v -gt 0 -and $v -le [int]::MaxValue }
+if (-not ((& $isId $e.Pid) -and $e.PSObject.Properties.Name -contains 'ChildPid' -and
+          ($null -eq $e.ChildPid -or (& $isId $e.ChildPid)) -and
+          ($e.Port -is [int] -or $e.Port -is [long]) -and $e.Port -ge 5554 -and $e.Port -le 65534 -and
+          $e.Port % 2 -eq 0 -and $e.Serial -is [string] -and $e.Serial -ceq "emulator-$($e.Port)")) {
+    throw "Launch record $rec is invalid; cleanup is unknown." }
+$procs = @(Get-CimInstance Win32_Process -ErrorAction Stop |
+    Where-Object { $_.ProcessId -in @($e.Pid, $e.ChildPid) -or ($_.ParentProcessId -eq $e.Pid -and $_.Name -like 'qemu-system-*') })
+$listeners = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -in $e.Port, ($e.Port + 1))
+$transport = Get-AdbTransportState "emulator-$($e.Port)"   # throws if adb fails
+"processes: $($procs.Count); listeners: $($listeners.Count); transport: $transport"   # confirmed only for 0; 0; missing
+```
+
+```powershell
+Remove-Item $rec          # only after the cleanup check confirmed 0; 0; missing
 ```
 
 ## Release APK to the owner's phone (MTP)
