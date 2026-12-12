@@ -199,6 +199,7 @@ the only evidence.
 - Owner decision: pending — no recorded owner choice on a preflight or a threshold; [#23][batch].
 - Outcome: not applied (pending) — shared resource contention recurred; only one boot failure is documented.
 - Later effect (later_effect): unknown; no proposed preflight used.
+  - 2026-12-12, #32: shared-resource contention recurred: #6 restarted an emulator without telling the coordinator, and #7's acceptance waited for memory ([#32 body][issue-32]). A per-run preflight without a threshold is proposed in L-042; effect unknown.
 
 ### L-012 Measure scrolling without conflating host and reader costs (2026-12-12)
 - Skill/file: `android-emulator`, optional performance recipe.
@@ -219,6 +220,7 @@ the only evidence.
 - Owner decision: accepted — stop-cran approved the coordinator workflow snapshot, including resource coordination; see L-002. No blanket resource limit was approved.
 - Outcome: applied — [PR #22][pr22] supplies the scoped coordination step; no duplicate always-loaded rule.
 - Later effect (later_effect): #5 reports successful sequencing, but the report does not establish that skill loading caused it or that any RAM threshold works.
+  - 2026-12-12, #32: the step did not cover restarts or when a window ends; #6 restarted after reporting a stop ([#6 reflection][ref-6-reflection]). Refinement proposed in L-042; effect unknown.
 
 ### L-014 Re-establish state on resume (2026-12-12)
 - Skill/file: `pr-workflow`, proposed Resume step.
@@ -309,6 +311,7 @@ the only evidence.
 - Owner decision: pending — stop-cran confirmed the #19 replay, not a standing pre-publication step; [#23][batch].
 - Outcome: not applied (deferred to #23) — one evidenced stale-base opening; parallel work makes recurrence plausible but does not establish it.
 - Later effect (later_effect): unknown; no second opening observed.
+  - 2026-12-12, #32: no second stale-base opening observed; #25 instead published from a superseded kickoff ([#25 reflection][ref-25-reflection]). A pre-publication re-read and exact base/head check are proposed in L-043; effect unknown.
 
 ### L-023 Installed methodology dependency was not discoverable (2026-12-12)
 - Skill/file: `.github/instructions/ai-customization.instructions.md`.
@@ -339,6 +342,7 @@ the only evidence.
 - Owner decision: pending — stop-cran settled the #19 publication order at the linked issue, not a general verbatim-quote requirement.
 - Outcome: not applied (deferred to #23) — `coordinator` already says to respect issue-specific publication restrictions ([PR #22][pr22]); the extra kickoff instruction has one case.
 - Later effect (later_effect): unknown; no second publication-order conflict reported.
+  - 2026-12-12, #32: a second publication-order conflict: #25 followed its original kickoff despite a later correction ([#25 reflection][ref-25-reflection]). Pointing the child at superseding comments and re-reading the issue before publishing are proposed in L-043; effect unknown.
 
 ### L-026 Check for duplicate guidance before freezing a snapshot (2026-12-12)
 - Skill/file: `.github/instructions/ai-customization.instructions.md`, single-source rule.
@@ -389,6 +393,7 @@ the only evidence.
 - Owner decision: pending — no recorded owner decision on a general screenshot requirement; [#23][batch].
 - Outcome: not applied (deferred to #23) — one artifact-retention case; do not equate screenshots with device acceptance.
 - Later effect (later_effect): unknown; no later evidence-retention check.
+  - 2026-12-12, #32: no later evidence-retention case observed. A durable, SHA-scoped written-evidence rule with optional media is proposed in `pr-workflow` step 4 under #32; effect unknown.
 
 ### L-031 A package-manager shadow is not API 30+ visibility evidence (2026-12-12)
 - Skill/file: `content-safety-review`, external-handler validation.
@@ -501,6 +506,56 @@ the only evidence.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted in `.github/copilot-instructions.md` on the #15 branch. Profile-subagent reach: not applied (deferred to [#33][issue-33]). `docs/review-agents.md` names a scoped file only for Gradle/CI-only diffs that the reviewer session checks; only `instructions-review` names one among the profiles.
 - Later effect (later_effect): unknown. For creation and edits, a later explicit read cannot be attributed to this rule rather than the host note. Guidance and Gradle/CI reviews are confounded too: `instructions-review`, `docs/review-agents.md` and handoff prompts already request those reads. A distinguishing signal is a parent reviewer session that reads `core.instructions.md` or `kotlin-compose.instructions.md` before reviewing a `core/**` or `**/*.kt` diff when its handoff did not name that file.
 
+### L-042 Report emulator ownership at each start and stop (2026-12-12)
+- Skill/file: `android-emulator`, Preflight and handoff; `coordinator`, Coordinate resources.
+- Observed: #6 restarted an emulator after reporting it stopped, without telling the coordinator first ([#6 reflection][ref-6-reflection]). #5 held its full gate while other jobs occupied the host ([#5 author, E1][ref-5-author]). #32's reviews found, by inspection and mock-only probes, that `owned-emulator.ps1` can fail before writing a launch record, can leave `ChildPid` unset, warns about unproven listeners, and that one reused record path can be mistaken for an earlier attempt's.
+- Expected: the coordinator knows which child holds an emulator window, sees each start and stop with the owned serial and PIDs, and does not reallocate the AVD or ports while cleanup is unresolved.
+- Proposed: per-run preflight (assigned window; memory, emulator and build inventory as partial evidence; no fixed threshold); a new record path per attempt; start and failed-start reports; cleanup confirmed by the helper's identity, port and transport checks before the window ends; heavy builds report finish or failure.
+- Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 3 and [delta][issue-32-review-a-delta] items 2-4; [#32 Review B][issue-32-review-b] items 2-3 and [delta][issue-32-review-b-delta] items 2-3.
+- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot. No memory threshold was approved.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
+- Later effect (later_effect): unknown; no emulator run has used the new handoff.
+
+### L-043 Re-read current decisions immediately before publishing (2026-12-12)
+- Skill/file: `pr-workflow`, Open the PR; `coordinator`, Arrange review and landing.
+- Observed: #25 opened its guidance PR before owner approval, following its original kickoff despite a later correction ([#25 reflection][ref-25-reflection]). In #32, the first fix commit existed locally while the published branch still pointed at the previously reviewed SHA until it was pushed ([#32 Review B][issue-32-review-b], item 4).
+- Expected: publication follows the current issue order and owner decisions, and publishes exactly the reviewed remote head on the recorded base.
+- Proposed: immediately before `gh pr create`, re-read the issue and comments; check that `origin` is the target repo, the remote head SHA (`git ls-remote --exit-code`) equals the reviewed SHA, and fetched `origin/main` equals the recorded base; stop on any failed or disagreeing read; publish with `--head`. The coordinator points the child at superseding comments.
+- Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 1 and [delta][issue-32-review-a-delta] item 5; [#32 Review B][issue-32-review-b] item 4 and [delta][issue-32-review-b-delta] item 5; L-022, L-025.
+- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
+- Later effect (later_effect): unknown; no publication has used the new preflight.
+
+### L-044 Archive reviewer sessions from the session that started them (2026-12-12)
+- Skill/file: `pr-workflow`, Merge and clean up; `coordinator`, Close honestly.
+- Observed: per the [#32 body][issue-32], #25's coordinator could not archive reviewer sessions the child had created; #25 archived them first. The #25 reflection does not itself document that failure; the rule rests on the `archive_session` contract (the caller must have created or coordinate the session; proactive archival only for a finished, eligible child), as both #32 reviews noted.
+- Expected: each session is archived by its creator or coordinator, only when finished and eligible, after its reports and the child's reflection are durably recorded.
+- Proposed: one eligibility rule in `pr-workflow` step 6 for any session; reviewer sessions archived by whoever started them once no delta review is expected; the coordinator archives the child only after its reflection is recorded or a verified reason it could not be obtained is.
+- Evidence: [#32 Review A][issue-32-review-a] item 4 and [delta][issue-32-review-a-delta] item 7; [#32 Review B][issue-32-review-b] item 5.
+- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
+- Later effect (later_effect): unknown; no archival has used the revised rule.
+
+### L-045 Classify CI infrastructure failures without retrying to green (2026-12-12)
+- Skill/file: `pr-workflow`, Merge and clean up.
+- Observed: PR #27's Build failed with a Maven Central HTTP 429 while resolving detekt-cli ([PR #27 review][pr27-429]); Build and Core later passed on a different head ([PR #27 review][pr27-green]), not on a retry. #17's plugin-resolution failure was not substantiated in the records #32's reviews checked.
+- Expected: record the failure precisely, separate infrastructure from code findings, and keep the PR blocked until required checks pass on the head being merged.
+- Proposed: record run, failing step and observed error; classify as infrastructure, code or unknown; re-run only with evidence it can help and either case-specific owner approval or an owner-approved policy for that check, recorded as an observation. No retry or parallelism policy.
+- Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 6 and [delta][issue-32-review-a-delta] item 6; [#32 Review B][issue-32-review-b] item 6 and [delta][issue-32-review-b-delta] item 4.
+- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot. The issue excludes retries without evidence or owner approval.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
+- Later effect (later_effect): unknown; no CI failure has been handled under the new wording.
+
+### L-046 Reconcile lesson outcomes at closeout (2026-12-12)
+- Skill/file: `coordinator`, Close honestly.
+- Observed: L-040 still said pending after its change merged in PR #29 ([#30 comment][issue-30-comment]); the correction itself is tracked in #30.
+- Expected: after a merge, the lesson log reflects the applied or superseded outcome, and follow-up issues are linked.
+- Proposed: at closeout, link follow-up issues, correct a pending Outcome to the merged commit or recorded disposition, and change `later_effect` only with a dated later use or an explicit unknown.
+- Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 5.
+- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch. L-040's own correction stays with #30.
+- Later effect (later_effect): unknown; no closeout has used the new check.
+
 [batch]: https://github.com/stop-cran/md-reader-android/issues/23
 [ref-19]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7648523981
 [ref-24-review]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7650888040
@@ -526,3 +581,13 @@ the only evidence.
 [issue-25]: https://github.com/stop-cran/md-reader-android/issues/25
 [issue-26]: https://github.com/stop-cran/md-reader-android/issues/26
 [issue-33]: https://github.com/stop-cran/md-reader-android/issues/33
+[issue-30-comment]: https://github.com/stop-cran/md-reader-android/issues/30#issuecomment-7655015942
+[issue-32]: https://github.com/stop-cran/md-reader-android/issues/32
+[issue-32-review-a]: https://github.com/stop-cran/md-reader-android/issues/32#issuecomment-7655511989
+[issue-32-review-b]: https://github.com/stop-cran/md-reader-android/issues/32#issuecomment-7655488472
+[issue-32-review-a-delta]: https://github.com/stop-cran/md-reader-android/issues/32#issuecomment-7655629372
+[issue-32-review-b-delta]: https://github.com/stop-cran/md-reader-android/issues/32#issuecomment-7655636261
+[pr27-429]: https://github.com/stop-cran/md-reader-android/pull/27#pullrequestreview-6312928565
+[pr27-green]: https://github.com/stop-cran/md-reader-android/pull/27#pullrequestreview-6312992377
+[ref-6-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7653174797
+[ref-25-reflection]: https://github.com/stop-cran/md-reader-android/issues/25#issuecomment-7655014939

@@ -43,10 +43,12 @@ boundaries when deviating and report what changed and why.
 4. **Coordinate resources.** Before scheduling heavy builds or an emulator,
    inspect active sessions with `get_sessions_status` and agree which child owns
    the resource, and name it in that child's session. For an emulator, also
-   name its window: it ends when the child reports the stop, or a failed start
-   with its cleanup status, and a restart needs it reconfirmed. A child running
-   a heavy build reports when the build finishes or fails. Visible adb devices
-   and known builds are a partial inventory, not proof the host is idle. Do not
+   name its window. It ends only when the child reports confirmed cleanup or
+   that nothing launched, as defined in
+   [android-emulator](../android-emulator/SKILL.md) "Preflight and handoff";
+   unresolved cleanup keeps the AVD and ports unavailable until you settle it
+   with the child or the owner. A restart needs the window reconfirmed. A child
+   running a heavy build reports when the build finishes or fails. Do not
    prescribe a machine-wide parallelism limit or memory threshold without
    evidence and owner approval. Delegate emulator launch, validation and shutdown
    to its owning child using [android-emulator](../android-emulator/SKILL.md);
@@ -77,9 +79,12 @@ boundaries when deviating and report what changed and why.
    archival.
 7. **Close honestly.** Verify merge, resource shutdown and no uncommitted,
    unpushed or ongoing work before `archive_session` on an eligible child.
-   You can archive only sessions you created or coordinate; reviewer sessions
-   follow the ownership and eligibility rule in
-   [pr-workflow](../pr-workflow/SKILL.md) step 6; then archive the child.
+   You can archive only sessions you created or coordinate. Apply the
+   eligibility checks in [pr-workflow](../pr-workflow/SKILL.md) step 6 to
+   reviewer sessions (archived by whoever started them) and to the child.
+   Archive the child only after its reflection (step 6) is recorded, or a
+   verified reason it could not be obtained is; an idle status alone does not
+   show the reflection turn ran.
    Preserve an unmerged PR/session or unresolved work and state the blocker.
    Link follow-up issues on the completed issue. If the merge applied or
    superseded a lesson entry still marked pending, correct its Outcome to the

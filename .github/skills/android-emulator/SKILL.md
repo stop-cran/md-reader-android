@@ -28,20 +28,28 @@ Before every start, including a restart:
   ask, do not wait silently or launch anyway.
 - Record available host memory (`Get-CimInstance Win32_OperatingSystem`,
   `FreePhysicalMemory` in KiB), running emulators (`Get-RunningEmulators`,
-  after dot-sourcing the helper below) and active builds you know of. This is a
-  partial inventory, not proof the host is idle. No fixed free-memory threshold
-  is established here: if conditions look constrained, report them and pause
-  for the coordinator, or the owner when working alone; a threshold is an owner
-  decision for the run.
+  after dot-sourcing the helper below; its `emu avd name` query of each listed
+  serial is a read-only identity check) and active builds you know of. This is
+  a partial inventory, not proof the host is idle. No fixed free-memory
+  threshold is established here: if conditions look constrained, report them
+  and pause for the coordinator, or the owner when working alone; a threshold
+  is an owner decision for the run.
+- Use a new `-RecordPath` for each attempt and keep earlier records until their
+  cleanup is confirmed, so a record is never mistaken for another attempt's.
 - Report the AVD before each start (to the coordinator, or in your session when
   working alone). After a start, report this attempt's serial and PIDs
   (`$emu.Serial`, `$emu.Pid`, `$emu.ChildPid`; say which are unset). If the
-  start failed, report the error, whether a launch record existed, its PIDs if
-  any, and any helper cleanup warning. After each stop, report that the
-  recorded PIDs have exited (`Get-Process -Id`) and `adb devices` no longer
-  lists the serial, or what is still running or unknown; a vanished serial
-  alone does not prove cleanup. Never stop or touch a process or listener you
-  did not start or cannot prove is yours. (#32)
+  start failed, report the error, whether this attempt's record file exists
+  (none means it failed before launch), its PIDs if any, and any helper cleanup
+  warning.
+- Cleanup is confirmed only when, for this attempt's record,
+  `Get-OwnedEmulatorProcess` and `Get-OwnedEmulatorChild` return nothing (they
+  match PID, image and start time), `Get-EmulatorPortListeners` returns no
+  listener on either recorded port, and `Get-AdbTransportState` returns
+  `missing` for the serial. Otherwise report what remains or could not be
+  checked as unresolved and keep the record; a vanished serial alone proves
+  nothing. Never stop, reuse, reconfigure or otherwise change a process,
+  listener or emulator you cannot prove is yours. (#32)
 
 ## Start
 
@@ -113,7 +121,7 @@ Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of t
 . .\.github\skills\android-emulator\owned-emulator.ps1   # dot-source again in every new shell
 & "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -list-avds
 Get-RunningEmulators                           # serials and AVDs already running: never launch one of these
-$rec = '<session files dir>\emulator.json'      # this session's own files dir, never a shared path
+$rec = "<session files dir>\emulator-$(Get-Date -Format yyyyMMdd-HHmmss).json"   # this session's own files dir, new per attempt
 $emu = Start-OwnedEmulator -Avd '<AvdName>' -RecordPath $rec   # throws if the AVD is running or ownership is not proven
 $s = $emu.Serial
 # in later shells, or after an interrupted start: $emu = Get-Content $rec -Raw | ConvertFrom-Json
