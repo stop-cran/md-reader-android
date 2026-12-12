@@ -21,7 +21,7 @@ class ReaderSettingsTest {
         val first = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val model = ViewModelProvider(first, ViewModelProvider.AndroidViewModelFactory(application))
             .get(ReaderSettingsViewModel::class.java)
-        await { model.settings.value == ReaderSettings() }
+        assertEquals(ReaderSettings(), model.settings.value)
         model.theme(ReaderTheme.DARK)
         model.justify(false)
         await { model.settings.value == ReaderSettings(ReaderTheme.DARK, false) }
@@ -32,6 +32,37 @@ class ReaderSettingsTest {
         await { restored.settings.value == ReaderSettings(ReaderTheme.DARK, false) }
         assertEquals(ReaderSettings(ReaderTheme.DARK, false), restored.settings.value)
         second.viewModelStore.clear()
+    }
+
+    @Test
+    fun `saved theme is available before the first frame`() {
+        val application = RuntimeEnvironment.getApplication()
+        application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE).edit()
+            .clear().putString("theme", ReaderTheme.DARK.name).putBoolean("justify", false).commit()
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        val model = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
+            .get(ReaderSettingsViewModel::class.java)
+        assertEquals(ReaderSettings(ReaderTheme.DARK, false), model.settings.value)
+        owner.viewModelStore.clear()
+    }
+
+    @Test
+    fun `unknown or wrongly typed preferences fall back to defaults`() {
+        val application = RuntimeEnvironment.getApplication()
+        val preferences = application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE)
+        preferences.edit().clear().putString("theme", "SEPIA").commit()
+        assertEquals(ReaderSettings(), load(application))
+        preferences.edit().clear().putInt("theme", 2).putString("justify", "no").commit()
+        assertEquals(ReaderSettings(), load(application))
+        preferences.edit().clear().commit()
+    }
+
+    private fun load(application: Application): ReaderSettings {
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        val settings = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
+            .get(ReaderSettingsViewModel::class.java).settings.value
+        owner.viewModelStore.clear()
+        return settings
     }
 
     private fun await(condition: () -> Boolean) {

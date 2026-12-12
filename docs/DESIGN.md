@@ -233,29 +233,44 @@ or 3-button bar is actually hidden, and can reveal either transiently with a
 system swipe. Do not promise permanent hiding or disable system navigation.
 
 The only drawer-opening swipe region is a 48 dp-wide, 96 dp-tall handle centered
-on the left edge of the safe reading viewport. A 32 dp rightward drag opens it;
-the visual marker is 4 by 48 dp. Only this bounded region requests system gesture
+on the left edge of the safe reading viewport. A rightward swipe that starts
+inside it, passes touch slop with horizontal dominance before the long-press
+timeout, opens the drawer; only that claimed swipe is consumed. The detector
+observes the Initial pass without consuming, so taps (including links),
+long-press/selection and vertical scrolls starting in the handle reach the
+reader. The visual marker is 4 by 48 dp. Only this bounded region requests system gesture
 exclusion, below Android's 200 dp vertical exclusion budget; the rest of both
-edges retains Back. The entire handle is also a button with the accessible name
-"Open reader menu"; the drawer provides a 48 dp minimum Close menu action.
-Disable Material's full-width opening gesture. Back closes the drawer before
-the source screen's existing navigation handler can pop/close a visit. Scrim
-taps also dismiss. Physical-phone sizing/tuning remains #10.
+edges retains Back. The handle has no touch target; it exposes an accessibility
+click action named "Open reader menu"; the drawer provides a 48 dp minimum Close
+menu action. Material's drawer gestures are disabled while closed (no
+full-width opening swipe) and enabled while it is open or opening, so scrim taps
+and swipes dismiss. Back closes the drawer, including during its opening
+animation, before the source screen's existing navigation handler can pop/close
+a visit. The open drawer survives recreation; only a new opening token or
+document identity closes it. Physical-phone sizing/tuning remains #10.
 
 The scrollable drawer contains heading levels/TOC, slider, editable source line
 and percentage, System/Light/Dark theme, justified/left paragraph alignment,
-recents and URL/file actions. Parse drawer metadata off the main thread only
-while open; parse failures are logged and shown. TOC jumps to the heading block
+recents and URL/file actions. Drawer metadata is parsed off the main thread on
+first drawer use and cached per document text, so reopening does not re-parse;
+a text change cancels the pending parse coroutine (the parser itself is not
+interruptible, so at most one superseded parse finishes and is discarded).
+Parse failures are logged and shown. TOC jumps to the heading block
 directly (including empty slugs); go-to uses `ReadingPositions.atLine` or
 `atFraction`, displays `lineOf`/`fractionOf`, and reuses the reader's internal
-`scrollToBlock` helper with its measured intra-block fraction. No new reading
+`scrollToBlock` helper with its measured intra-block fraction. `scrollToBlock`
+rounds the pixel offset up (less a 0.01 px float tolerance) and the drawer reads
+the offset with a 0.02 px lift, so a line jump inside a multi-line block reads
+back as the same line. No new reading
 state or navigation stack is introduced: the hoisted list reports checkpoints
 through #6's existing per-visit callbacks. TOC/go-to changes position within the
 current visit; recents and URL/file actions remain explicit new roots.
 Reject out-of-range/malformed line/percentage input visibly, without navigation.
 
 System theme and justified paragraphs are defaults. Settings use application
-preferences, with ordered background reads/writes and publication only after a
+preferences, read synchronously when the settings owner is created so the first
+frame uses the saved theme; unknown or wrongly typed values fall back to
+defaults. Writes are ordered in the background and published only after a
 successful commit; write failure is logged and reported through source operation
 details. Both settings survive activity/process recreation. Theme follows the
 system only when System is selected. Source details and recents management

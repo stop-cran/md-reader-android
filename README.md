@@ -75,8 +75,9 @@ remove recent-history entries, not saved documents. Documents are limited to
 
 Documents use the standalone Markdown reader. Absolute HTTP(S) links ending in
 `.md`/`.markdown` open another document; other web links open externally.
-While reading, tap the small left-edge handle or swipe right from its centered
-96 dp-tall region to open the menu. The rest of the edge remains system Back.
+While reading, swipe right from the small left-edge handle (a centered 96 dp-tall
+region) to open the menu; taps, long-presses and vertical scrolls there still
+reach the text. The rest of the edge remains system Back.
 **Close menu**, Back or a scrim tap dismisses the drawer before page navigation.
 The menu provides contents, a source-position slider, editable source line and
 percentage, recent documents, URL/file actions, System/Light/Dark theme and
@@ -90,7 +91,8 @@ source/history list while it scrolls.
 The status bar remains visible. The navigation bar is requested hidden while
 reading and restored on home; Android may reveal the gesture indicator or
 3-button bar transiently with a system swipe. Permanent hiding is not promised.
-The handle has an accessible **Open reader menu** button action. Physical-phone
+The handle has an accessible **Open reader menu** action for TalkBack and other
+accessibility services. Physical-phone
 handle tuning is tracked in #10.
 Initial URL fragments open the matching heading, including when explicitly
 opening the same fragment again; refresh retains the source anchor. In-document

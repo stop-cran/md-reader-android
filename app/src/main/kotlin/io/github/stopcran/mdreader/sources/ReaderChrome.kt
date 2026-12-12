@@ -3,8 +3,8 @@ package io.github.stopcran.mdreader.sources
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,13 +42,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,12 +69,18 @@ import io.github.stopcran.mdreader.core.reading.BlockTarget
 import io.github.stopcran.mdreader.core.reading.ReadingPositions
 import io.github.stopcran.mdreader.reader.scrollToBlock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val DRAWER_WIDTH = 0.9f
 private const val PERCENT_SCALE = 100f
+// Sub-pixel lift so a truncated scroll offset still maps back to the line it was jumped to.
+private const val OFFSET_LIFT = 0.02f
+private val HANDLE_WIDTH = 48.dp
+private val HANDLE_HEIGHT = 96.dp
 private data class ChromeContents(val document: MarkdownDocument? = null, val failed: Boolean = false)
 
 @Composable
@@ -84,11 +97,17 @@ internal fun ReaderChrome(
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state.openingToken, state.document?.source?.identity) { drawer.close() }
+    val opening by rememberUpdatedState(state.openingToken to state.document?.source?.identity)
+    // Only a real document change closes the drawer; recreation (rotation, restore) keeps it open.
+    LaunchedEffect(drawer) { snapshotFlow { opening }.drop(1).collect { drawer.close() } }
+    val visible = drawer.currentValue == DrawerValue.Open || drawer.targetValue == DrawerValue.Open
     val text = state.document?.text.orEmpty()
-    val parsed by produceState(ChromeContents(), text, drawer.isOpen) {
+    // Parsed once per text, on first drawer use; reopening reuses it and a text change cancels it.
+    var wanted by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(visible) { if (visible) wanted = true }
+    val parsed by produceState(ChromeContents(), text, wanted) {
         value = ChromeContents()
-        if (drawer.isOpen) {
+        if (wanted) {
             value = withContext(Dispatchers.Default) {
                 try {
                     ChromeContents(MarkdownParser().parse(text))
@@ -104,10 +123,11 @@ internal fun ReaderChrome(
     }
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = false,
+        // Closed: no full-width open swipe over the text. Visible: scrim taps and swipes dismiss.
+        gesturesEnabled = visible,
         drawerContent = {
             ModalDrawerSheet(Modifier.fillMaxWidth(DRAWER_WIDTH).fillMaxHeight()) {
-                if (drawer.isOpen) {
+                if (visible) {
                     DrawerContents(state, parsed, listState, settings, onTheme, onJustify,
                         onSources = { scope.launch { drawer.close(); onSources() } },
                         onOpen = { url -> scope.launch { drawer.close(); onOpen(url) } },
@@ -118,36 +138,73 @@ internal fun ReaderChrome(
             }
         },
     ) {
-        Box(Modifier.fillMaxSize()) {
+        val open = remember(drawer, scope) { { scope.launch { drawer.open() }; Unit } }
+        Box(Modifier.fillMaxSize().edgeSwipe(open)) {
             content()
-            EdgeHandle(Modifier.align(Alignment.CenterStart)) { scope.launch { drawer.open() } }
+            EdgeHandle(Modifier.align(Alignment.CenterStart), open)
         }
     }
-    // Registered after the source screen's navigation handler: drawer Back never pops a visit.
-    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+    // Registered after the source screen's navigation handler: drawer Back never pops a visit,
+    // including while the drawer is still animating open.
+    BackHandler(drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
+}
+
+/**
+ * Claims only a rightward swipe that starts inside the handle bounds, before long-press timeout,
+ * and observes in the Initial pass without consuming, so taps, long-presses and vertical drags
+ * in the handle area still reach the reader.
+ */
+private fun Modifier.edgeSwipe(onOpen: () -> Unit) =
+    pointerInput(onOpen) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val inHandle = down.position.x <= HANDLE_WIDTH.toPx() &&
+                abs(down.position.y - size.height / 2f) <= HANDLE_HEIGHT.toPx() / 2f
+            if (!inHandle) return@awaitEachGesture
+            val claimed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                claimRightSwipe(down.id, viewConfiguration.touchSlop)
+            } == true
+            if (claimed) {
+                onOpen()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }
+
+private suspend fun AwaitPointerEventScope.claimRightSwipe(pointer: PointerId, slop: Float): Boolean {
+    var total = Offset.Zero
+    var claimed: Boolean? = null
+    while (claimed == null) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == pointer }
+        if (change == null || !change.pressed || change.isConsumed) {
+            claimed = false
+        } else {
+            total += change.position - change.previousPosition
+            if (total.x > slop && total.x > abs(total.y)) {
+                change.consume()
+                claimed = true
+            } else if (abs(total.y) > slop || total.x < -slop) {
+                claimed = false
+            }
+        }
+    }
+    return claimed
 }
 
 @Composable
 private fun EdgeHandle(modifier: Modifier, onOpen: () -> Unit) {
     val label = stringResource(R.string.open_reader_menu)
-    val open by rememberUpdatedState(onOpen)
+    // No pointer input here: touches fall through to the reader; accessibility gets a click action.
     Box(
-        modifier.width(48.dp).height(96.dp)
+        modifier.width(HANDLE_WIDTH).height(HANDLE_HEIGHT)
             .testTag("reader-menu-handle").systemGestureExclusion()
-            .semantics { contentDescription = label }
-            .clickable(role = Role.Button, onClick = onOpen)
-            .pointerInput(Unit) {
-                var distance = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { distance = 0f },
-                    onHorizontalDrag = { change, amount ->
-                        distance += amount
-                        if (distance > 32.dp.toPx()) {
-                            change.consume()
-                            open()
-                        }
-                    },
-                )
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                onClick(label) { onOpen(); true }
             },
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -238,7 +295,7 @@ private fun GoTo(document: MarkdownDocument, listState: LazyListState, onJump: (
     val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }
     val target = BlockTarget(listState.firstVisibleItemIndex,
         if (visible != null && visible.size > 0) {
-            listState.firstVisibleItemScrollOffset.toFloat() / visible.size
+            (listState.firstVisibleItemScrollOffset + OFFSET_LIFT) / visible.size
         } else 0f)
     val fraction = ReadingPositions.fractionOf(document, target.blockIndex, target.blockFraction)
     var slider by remember(document) { mutableStateOf(fraction) }

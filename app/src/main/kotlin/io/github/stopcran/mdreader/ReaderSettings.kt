@@ -17,19 +17,20 @@ data class ReaderSettings(val theme: ReaderTheme = ReaderTheme.SYSTEM, val justi
 class ReaderSettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE)
     private val writer = Dispatchers.IO.limitedParallelism(1)
-    private val mutableSettings = MutableStateFlow(ReaderSettings())
+
+    // Read synchronously (a tiny file) so the first frame already uses the saved theme.
+    private val mutableSettings = MutableStateFlow(read())
     val settings = mutableSettings.asStateFlow()
     private val mutableError = MutableStateFlow<IOException?>(null)
     val error = mutableError.asStateFlow()
 
-    init {
-        viewModelScope.launch(writer) {
-            val name = preferences.getString("theme", ReaderTheme.SYSTEM.name)
-            mutableSettings.value = ReaderSettings(
-                ReaderTheme.entries.firstOrNull { it.name == name } ?: ReaderTheme.SYSTEM,
-                preferences.getBoolean("justify", true),
-            )
-        }
+    private fun read(): ReaderSettings {
+        val all = preferences.all
+        val name = all["theme"] as? String
+        return ReaderSettings(
+            ReaderTheme.entries.firstOrNull { it.name == name } ?: ReaderTheme.SYSTEM,
+            all["justify"] as? Boolean ?: true,
+        )
     }
 
     fun theme(theme: ReaderTheme) = update { it.copy(theme = theme) }
