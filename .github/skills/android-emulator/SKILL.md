@@ -5,7 +5,11 @@ description: Use when running, inspecting or screenshotting MD Reader on an Andr
 
 # Android emulator and device workflow (Windows, PowerShell)
 
-<!-- TODO(#3): add the exact Gradle install/assemble tasks, APK output paths and a verified AVD name once the scaffold exists. -->
+Build debug with `.\gradlew.bat assembleDebug`; APK:
+`app\build\outputs\apk\debug\app-debug.apk`. Do not use `installDebug`: it can
+target an emulator another session owns. Install only with
+`adb -s $s install -r <apk>` after the ownership check below passes for `$s`.
+Release commands/signing: [release guide](../../../docs/RELEASE.md). (#3)
 
 This route is the default: deviate only within the ownership rules below, report why, and log what did not fit in `docs/skill-lessons.md`.
 
@@ -16,6 +20,36 @@ This route is the default: deviate only within the ownership rules below, report
 - **Stop your emulator as soon as you no longer need it**, and before ending the session.
 
 ## Start
+
+### Dedicated D-drive AVD (verified for #3)
+
+The owner approved `D:\Copilot\md-reader-android` for large local files.
+Keep AVD data there with **process-scoped** variables only; never change
+user/machine variables or move/alter existing AVDs on C:. Keep Gradle's user
+home unchanged. Create this app's AVD once, using the already-installed API 35
+x86_64 image; do not overwrite an existing AVD or create it again when present:
+
+```powershell
+$env:ANDROID_AVD_HOME = 'D:\Copilot\md-reader-android\avd'
+$env:ANDROID_EMULATOR_HOME = 'D:\Copilot\md-reader-android\emulator'
+New-Item -ItemType Directory -Force $env:ANDROID_AVD_HOME, $env:ANDROID_EMULATOR_HOME | Out-Null
+$sdk = "$env:LOCALAPPDATA\Android\Sdk"
+& "$sdk\emulator\emulator.exe" -list-avds
+# Only when MdReader_API35 is absent:
+'no' | & "$sdk\cmdline-tools\latest\bin\avdmanager.bat" create avd -n MdReader_API35 -k 'system-images;android-35;google_apis_playstore;x86_64' -d pixel_7
+```
+
+Use the same process-scoped variables in **each new shell** that lists/starts
+this AVD. Confirm no other session is running it before launching; an existing
+AVD is not evidence of ownership. `MdReader_API35` was verified for debug
+installation and light/dark launch in #3. Cold boot took longer than three
+minutes: use a bounded, sufficient boot wait and report a timeout, not success.
+Stop your emulator when finished; the dedicated AVD files may stay on D: for
+reuse.
+
+The #3 storage setup and screenshots used a manually launched, process/port-
+identified instance before integrating #13. Live helper verification remains
+tracked in #16; do not treat the storage evidence as a completed helper test.
 
 Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of trusting a serial or AVD name:
 
@@ -37,13 +71,17 @@ $s = $emu.Serial
 
 ## Install and launch
 
+Only after `Test-OwnedEmulator $emu` returns `True`:
+
 ```powershell
 adb -s $s install -r <apk>
 adb -s $s shell monkey -p io.github.stopcran.mdreader 1
 ```
 Use `monkey` without `-c`: with a category it fails to resolve the launcher intent.
 
-Open a URL or share into the app:
+Future step: these work only after the roadmap adds `VIEW`/`SEND` intent
+filters; the #3 manifest declares only `MAIN`/`LAUNCHER`, so they do not
+resolve yet. Open a URL or share into the app:
 ```powershell
 adb -s $s shell am start -a android.intent.action.VIEW -d "<url>" io.github.stopcran.mdreader
 adb -s $s shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<url>" io.github.stopcran.mdreader

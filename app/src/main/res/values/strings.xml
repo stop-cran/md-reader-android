@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MD Reader</string>
+    <string name="placeholder_message">Your offline Markdown reader is getting ready.</string>
+</resources>

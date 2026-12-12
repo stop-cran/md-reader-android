@@ -17,7 +17,37 @@ This project is developed AI-first with the GitHub Copilot desktop app.
 - Review profiles and routing: [docs/review-agents.md](docs/review-agents.md)
 - Instruction feedback log: [docs/skill-lessons.md](docs/skill-lessons.md)
 
-Build instructions will be added with the project scaffold (#3).
+## Build and test
+
+Requires JDK 17 (`JAVA_HOME`) and Android SDK platform 36/build-tools 36.0.0
+(`ANDROID_HOME`, or `sdk.dir` in ignored `local.properties`). Gradle comes from
+the checksum-pinned wrapper; dependencies are in `gradle/libs.versions.toml`.
+
+```powershell
+.\gradlew.bat detekt :core:test testDebugUnitTest assembleDebug lintDebug assembleRelease
+.\gradlew.bat -PcoreOnly :core:check
+```
+
+The second command configures only the pure Kotlin/JVM `:core` module and needs
+no Android SDK. Its check rejects Android dependencies and imports. `:app`
+contains the launcher placeholder and Compose UI smoke tests on Robolectric
+(API 26 and 35; API 36's Robolectric sandbox requires Java 21, unlike this JDK 17 build).
+Markdown reading and persistence are added by subsequent roadmap items.
+
+CI runs the same full command in **Build** and the SDK-free check in
+**Core (SDK-free)**, with wrapper validation and SHA-pinned actions.
+Android lint errors and all Detekt findings fail; the Detekt baseline is empty.
+
+Build debug with `.\gradlew.bat assembleDebug`. Install
+`app\build\outputs\apk\debug\app-debug.apk` only with
+`adb -s <owned-serial> install -r <apk>` after the skill's ownership check passes;
+do not use `installDebug`, which can target another session's emulator.
+Launch with `adb -s <owned-serial> shell monkey -p io.github.stopcran.mdreader 1`.
+Emulator ownership and the verified D-drive AVD setup:
+[android-emulator skill](.github/skills/android-emulator/SKILL.md).
+
+Release builds are shrunk and unsigned unless the owner supplies local signing
+properties. See [docs/RELEASE.md](docs/RELEASE.md); no release key is bundled.
 
 ## License
 
