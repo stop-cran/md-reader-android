@@ -146,9 +146,10 @@ unchanged text resolves by exact source offset (so duplicate blocks stay
 distinct); changed text (refresh) picks the block with the same source text
 nearest the saved line, else the source-line percentage. The same source-line
 fraction and `atFraction`/`lineOf`/`atLine` are the one mapping for #7's slider
-and go-to number. Rotation, font scale and width changes keep the position
-because the reader re-resolves its last anchor after recreation; the
-intra-block offset is a fraction of the newly measured block height.
+and go-to number. Rotation, font scale and width changes keep the anchor block
+because the reader re-resolves its last anchor after recreation; the offset
+within that block is re-applied as a fraction of its new height and is
+approximate (emulator: the block stayed first across landscape and 1.5x font).
 Fingerprints only detect change; they are not identities.
 
 `NavigationSession` (pure `:core`, exposed in `SourcesState.session` for #7)

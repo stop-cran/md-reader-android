@@ -110,8 +110,9 @@ internal fun SourcesScreen(
     val missingNotice = state.missingSection?.let { stringResource(R.string.section_missing, it) }
     LaunchedEffect(missingNotice) {
         if (missingNotice != null) {
-            onNoticeShown()
+            // Clear only after showing: clearing first would cancel this effect before the snackbar appears.
             snackbar.showSnackbar(missingNotice)
+            onNoticeShown()
         }
     }
     Surface(modifier = Modifier.fillMaxSize()) {

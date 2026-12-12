@@ -64,6 +64,25 @@ class SourcesScreenTest {
     }
 
     @Test
+    fun `missing section notice is shown before it is cleared`() {
+        val source = DocumentSource("web:document", "https://example.com/doc.md",
+            "https://example.com/doc.md", "gone", "doc.md")
+        var state by mutableStateOf(SourcesState(
+            document = OpenDocument(source, "# Shown", 0L, true), missingSection = "gone",
+        ))
+        rule.setContent {
+            MdReaderTheme {
+                SourcesScreen(state, {}, {}, {}, {}, {}, {},
+                    onNoticeShown = { state = state.copy(missingSection = null) })
+            }
+        }
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithText("Section “gone” was not found.").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Section “gone” was not found.").assertIsDisplayed()
+    }
+
+    @Test
     fun `loaded document renders Markdown in a bounded reader beside source controls`() {
         val source = DocumentSource("web:document", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
