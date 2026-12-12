@@ -96,6 +96,7 @@ the only evidence.
   - 2026-12-12, #23 triage: the [#5 author reflection][ref-5-author] reports reuse of an authorized AVD after a fresh AVD timed out at a debugging prompt. That is not evidence of a losing-launch race or raw `unauthorized` handling; the latter remains unverified and is tracked in [#25][issue-25].
   - 2026-12-12, #23 guidance edit (`pr-workflow` step 5): PR #18 and PR #24 reviewer sessions used step 5 with the stop-cran comment-only route; neither reported a loading or fetch failure beyond L-010. Desktop customization listings and scoped-body application (#15) remain unverified.
   - 2026-12-12, #25: #5's fresh Play Store AVD was blocked on adb authorization, not a slow boot; see L-034 and L-040. The new checks use mocked adb/process operations only. No emulator was launched, so #16's remaining live verification and nits are unchanged.
+  - 2026-12-12, #15 (scoped-body application): in a fresh Desktop 1.7.0 worktree session at `9176276`, the model-visible context listed the four `applyTo` mappings but none of the four instruction bodies, both at start and after `view` reads of `core\…\DocumentPolicy.kt` (`core/**`, `**/*.kt`), `.github\copilot-instructions.md` and `app\build.gradle.kts`. No scoped instruction file was read explicitly during the probe. Not tested: edit-triggered injection, other tools or sessions, host-internal prompts; one session does not establish platform-wide behavior ([result][issue-15-result]). Classification: defective false promise in `copilot-instructions.md` ("load automatically"). Owner decision: accepted the explicit-read fallback, keeping bodies scoped ([decision][issue-15-owner]). Outcome: applied on the #15 branch as an always-loaded explicit-read rule (pending reviews and merge). Later effect: unknown until a later session is observed reading the applicable file before matching work.
 
 ### L-002 Coordinator reflection and separate guidance track (2026-12-12)
 - Skill/file: `coordinator`, `pr-workflow`, maintenance instructions and review contract.
@@ -507,5 +508,7 @@ the only evidence.
 [issue-19-order]: https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7647803681
 [issue-20-owner]: https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 [issue-21]: https://github.com/stop-cran/md-reader-android/issues/21
+[issue-15-result]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655104939
+[issue-15-owner]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655192594
 [issue-25]: https://github.com/stop-cran/md-reader-android/issues/25
 [issue-26]: https://github.com/stop-cran/md-reader-android/issues/26
