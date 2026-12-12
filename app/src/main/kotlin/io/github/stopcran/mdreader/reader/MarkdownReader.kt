@@ -30,6 +30,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,7 +64,8 @@ import kotlin.math.ceil
 
 /**
  * Standalone rendering boundary. [sourceIdentity] is opaque; callers own document loading and routing.
- * [onLink] receives the original Markdown target, not a resolved or opened URL.
+ * [onLink] receives the original Markdown target, not a resolved or opened URL; long-press copies
+ * [linkText] of that target (the caller's resolved URL, by default the target itself).
  * [initialFragment] is the raw URL fragment without '#'; it is decoded once and applied only initially.
  * [openingToken] changes for a successful explicit opening, not for a refresh or failed navigation.
  * Once per token the reader applies a found [initialFragment], else [initialPosition], else the top, and reports
@@ -83,6 +85,7 @@ fun MarkdownReader(
     initialPosition: ReadingPosition? = null,
     onInitialTarget: (InitialTargetOutcome) -> Unit = {},
     onPositionChange: (position: ReadingPosition, settled: Boolean) -> Unit = { _, _ -> },
+    linkText: (target: String) -> String = { it },
 ) {
     val parser = remember { MarkdownParser() }
     var initialTargetApplied by rememberSaveable(sourceIdentity, initialFragment, openingToken) {
@@ -128,7 +131,7 @@ fun MarkdownReader(
             ParseState.Loading -> Text(stringResource(R.string.reader_loading), Modifier.padding(20.dp))
             ParseState.Failed -> Text(stringResource(R.string.reader_failed), Modifier.padding(20.dp))
             is ParseState.Ready -> key(sourceIdentity) {
-                ReadingSurface(state.document, { onLink(sourceIdentity, it) }, justifyParagraphs, listState)
+                ReadingSurface(state.document, { onLink(sourceIdentity, it) }, justifyParagraphs, listState, linkText)
             }
         }
     }
@@ -207,15 +210,17 @@ private fun ReadingSurface(
     onOpen: (String) -> Unit,
     justify: Boolean,
     state: LazyListState,
+    linkText: (String) -> String,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val label = stringResource(R.string.link_clip_label)
     val confirmation = stringResource(R.string.link_copied)
+    val currentLinkText by rememberUpdatedState(linkText)
     val copy: (String) -> Unit = { target ->
         requireNotNull(context.getSystemService(ClipboardManager::class.java))
-            .setPrimaryClip(ClipData.newPlainText(label, target))
+            .setPrimaryClip(ClipData.newPlainText(label, currentLinkText(target)))
         scope.launch { snackbar.showSnackbar(confirmation) }
     }
     Box(Modifier.fillMaxSize()) {

@@ -160,6 +160,7 @@ internal fun SourcesScreen(
     settings: ReaderSettings = ReaderSettings(),
     onTheme: (ReaderTheme) -> Unit = {},
     onJustify: (Boolean) -> Unit = {},
+    linkText: (String) -> String = { it },
 ) {
     var url by rememberSaveable { mutableStateOf("") }
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
@@ -195,7 +196,7 @@ internal fun SourcesScreen(
                     DocumentReading(state, listState, settings, onLink,
                         { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
                         { position, settled -> visitId?.let { onPosition(it, position, settled) } },
-                        { showSources = true })
+                        { showSources = true }, linkText)
                 }
             }
         }
@@ -225,6 +226,7 @@ private fun DocumentReading(
     onInitialTarget: (InitialTargetOutcome) -> Unit,
     onPosition: (ReadingPosition, Boolean) -> Unit,
     onSources: () -> Unit,
+    linkText: (String) -> String,
 ) {
     val document = requireNotNull(state.document)
     Box(Modifier.fillMaxSize()) {
@@ -240,6 +242,7 @@ private fun DocumentReading(
             initialPosition = state.initialPosition,
             onInitialTarget = onInitialTarget,
             onPositionChange = onPosition,
+            linkText = linkText,
         )
         if (state.error != null || state.permissionWarning || state.loading) {
             TextButton(onClick = onSources,
