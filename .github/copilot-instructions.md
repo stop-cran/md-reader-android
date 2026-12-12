@@ -2,7 +2,7 @@
 
 MD Reader (`io.github.stopcran.mdreader`) is an offline-first Android reader for Markdown files and GitHub repositories. Apache-2.0. Requirements: [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md). Decisions and invariants: [docs/DESIGN.md](../docs/DESIGN.md).
 
-Topic rules live in `.github/instructions/*.instructions.md`, matched by the `applyTo` glob in each file's frontmatter. Before editing, or reviewing changes to, a matching file, explicitly read every matching instruction file; do not assume the runtime injects its body (#15, L-041). Procedures live in `.github/skills/`. Read-only review profiles live in `.github/agents/`; routing and report contract in [docs/review-agents.md](../docs/review-agents.md).
+Topic rules live in `.github/instructions/*.instructions.md`, matched by the `applyTo` glob in each file's frontmatter. Before creating, editing or reviewing changes to a matching file, explicitly read every matching instruction file; do not assume the runtime injects its body (#15, L-041). Procedures live in `.github/skills/`. Read-only review profiles live in `.github/agents/`; routing and report contract in [docs/review-agents.md](../docs/review-agents.md).
 
 ## Layout
 
