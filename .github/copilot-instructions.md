@@ -1,0 +1,49 @@
+# MD Reader — repository instructions
+
+MD Reader (`io.github.stopcran.mdreader`) is an offline-first Android reader for Markdown files and GitHub repositories. Apache-2.0. Requirements: [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md). Decisions and invariants: [docs/DESIGN.md](../docs/DESIGN.md).
+
+Topic rules load automatically from `.github/instructions/*.instructions.md` (matched by their `applyTo` globs). Procedures live in `.github/skills/`. Read-only review profiles live in `.github/agents/` (routing table in its `README.md`).
+
+## Layout
+
+<!-- TODO(#3): replace with the real module layout once the scaffold exists. -->
+Planned: pure Kotlin/JVM `:core` (Markdown model, document identity, URL/link resolution, reading-position model) and Android `:app` (Compose + Material 3 UI, Room, intents, networking). Nothing exists yet.
+
+## Build and test
+
+<!-- TODO(#3): add the verified build, unit-test, lint and Detekt commands here. -->
+No build commands exist yet. Do not invent them; #3 adds them.
+
+## Work flow
+
+1. Every change belongs to a GitHub issue in this repo. Out-of-scope findings become new issues, not drive-by edits.
+2. One issue → one branch in its own **git worktree** → one session (nested under a coordinator session for long multi-item work) → one PR into `main` with `Closes #N`.
+3. Independent review runs in a **separate nested session** using the profiles in `.github/agents/`. The author session does not review its own PR. Findings are adjudicated on the PR or issue.
+4. Merge to `main` when the gates pass. Always aim to merge; before ending a session, explicitly flag any uncommitted, unpushed, unreviewed or unmerged work.
+
+Commands and details: `.github/skills/pr-workflow/SKILL.md`.
+
+## Merge gates
+
+- PR links its issue and completes `.github/pull_request_template.md`: validation evidence, what was **not** tested on a real device, review record.
+- Build, tests and lint pass. <!-- TODO(#3): name the exact commands / CI checks. -->
+- Independent review findings are fixed, or explicitly deferred to a new issue.
+- `docs/DESIGN.md` is updated when a decision or invariant changes.
+
+## Parallel work
+
+Expect other sessions working on this repo at the same time. Never edit another session's worktree, branch or PR; never force-push a branch you do not own; update your branch from `main` before merging; keep PRs small.
+
+## Identity
+
+Use only the **stop-cran** GitHub account for commits, pushes, issues, PRs, comments and reviews, even when another account is the CLI or tool default. Commit signing comes from local git config; never disable or bypass it.
+
+## Housekeeping
+
+- Shut down Android emulators you started as soon as you no longer need them; they are memory-heavy. Never stop emulators or AVDs owned by other sessions.
+- After merge, remove the worktree and local branch and delete the remote branch.
+- Keep scratch files out of the repo.
+
+## Lessons
+
+When an instruction, skill or agent profile misled you or was missing, log it in [docs/skill-lessons.md](../docs/skill-lessons.md) in its format; change the instruction itself only with owner approval.
