@@ -51,6 +51,9 @@ the only evidence.
   does not mean applied; a deferred proposal is not rejected; an applied change
   needs an anchor where it can be confirmed. If approval came through a Desktop
   form, record that context honestly on the issue; never invent a GitHub approval.
+  Record a decision as a comment on the affected issue before DESIGN, a PR, a
+  lesson or a child cites it, and cite that comment; a coordinator relay is not
+  itself the record. (#23, L-016)
 - At the next edit/review of the affected guidance, find its earlier entries,
   including pending/deferred ones. Append a dated sub-bullet to each earlier
   entry's Later effect with the new use and recurrence/effect and an anchor, or
@@ -91,6 +94,7 @@ the only evidence.
     Non-blocking helper nits in #16 were left unchanged.
   - 2026-12-12, #19 inspection: read-only; no helper or loading checks were run by #19. The #4 live verification above is that use; #19 adds no new evidence.
   - 2026-12-12, #23 triage: the [#5 author reflection][ref-5-author] reports reuse of an authorized AVD after a fresh AVD timed out at a debugging prompt. That is not evidence of a losing-launch race or raw `unauthorized` handling; the latter remains unverified and is tracked in [#25][issue-25].
+  - 2026-12-12, #23 guidance edit (`pr-workflow` step 5): PR #18 and PR #24 reviewer sessions used step 5 with the stop-cran comment-only route; neither reported a loading or fetch failure beyond L-010. Desktop customization listings and scoped-body application (#15) remain unverified.
 
 ### L-002 Coordinator reflection and separate guidance track (2026-12-12)
 - Skill/file: `coordinator`, `pr-workflow`, maintenance instructions and review contract.
@@ -102,6 +106,7 @@ the only evidence.
 - Outcome: applied — [PR #22][pr22] merged as `62231a69011185c6bb23ba880b18637ac0fa704d`. The stale pending status and incomplete rebase wording were corrected as record-only follow-up in [#23][ref-19].
 - Later effect (later_effect): unknown; no subsequent use of the new route yet.
   - 2026-12-12, #23 triage: the `coordinator` skill appeared and loaded in the Desktop session at `47376343943dfafa75577022cab082d9ba44eadf`. The [#19 reflection][ref-19] and the [#5 issue back-link](https://github.com/stop-cran/md-reader-android/issues/5#issuecomment-7651138764) show the reflection and recording route in use. The end-to-end reflection-to-archive outcome and effect on delivery remain unknown; this session did not observe archival.
+  - 2026-12-12, #23 guidance edit (review contract, `pr-workflow` step 5): the substantive-guidance two-review route is being used for this batch's pre-publication review; its outcome will be recorded on #23. Effect on delivery still unknown.
 
 ### L-003 Tie PR-body evidence to the reviewed SHA (2026-12-12)
 - Skill/file: `docs/review-agents.md`, Handoff.
@@ -109,8 +114,8 @@ the only evidence.
 - Expected: every profile can distinguish evidence for the reviewed head from older or unverified claims.
 - Proposed: require a verbatim PR body snapshot (issue validation comment before publication) alongside the patch. State the SHA the author says the evidence describes; mark unknown or mismatched evidence as such and identify which claims need reconfirmation. Have `pr-workflow` link to this handoff contract.
 - Evidence: [#23 body, R1][batch]; [PR #24 initial review][pr24-initial] and [reviewer reflection][ref-24-review].
-- Owner decision: pending — no recorded owner choice on the new handoff; [#23][batch].
-- Outcome: not applied (pending) — repeated handoff gap; the ad hoc workaround is not a guidance change.
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Handoff and `pr-workflow` step 5.3 on the #23 branch.
 - Later effect (later_effect): unknown; no revised handoff has been used.
 
 ### L-004 Use one severity mapping and classify unrun acceptance (2026-12-12)
@@ -119,8 +124,8 @@ the only evidence.
 - Expected: consistent severity in the consolidated report and explicit disposition of each unverified acceptance item.
 - Proposed: map profile `blocker`/`major`/`minor` to posted `blocking`/`should-fix`/`nit` in the report contract only. An unrun acceptance check is blocking unless the owner explicitly defers it to a tracked issue; distinguish not run from expected to fail, and give evidence for the latter.
 - Evidence: [PR #18 first review, Pending items][pr18-initial]; [PR #24 reviewer, proposal a][ref-24-review]. The [#20 deferral][issue-20-owner] was a case decision, not blanket approval of the rule.
-- Owner decision: pending — no recorded owner decision on the contract change; [#23][batch].
-- Outcome: not applied (pending) — recurring inconsistency; the severity mapping used by reviewers was ad hoc.
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Report contract as one unchanged scale (no remapping) with the unrun-acceptance rule.
 - Later effect (later_effect): unknown; no review has used a revised contract.
 
 ### L-005 Define a SHA-scoped delta review (2026-12-12)
@@ -129,8 +134,8 @@ the only evidence.
 - Expected: compare exactly what changed after the last reviewed head; never silently carry a verdict to another SHA.
 - Proposed: record the prior review link and both SHAs; inspect the tree diff `prior..head` and any change in base or acceptance evidence. Reroute affected facets and unresolved findings; if continuity with the earlier review cannot be established, request a full review. A comment-only confirmation for a wording-only delta must name what was checked and the new SHA; it must not waive routed review or the two-review contract for substantive guidance.
 - Evidence: [#23 body, R3][batch]; [PR #18 first delta][pr18-delta] and [final delta][pr18-final]; [PR #24 final delta][pr24-final].
-- Owner decision: pending — no recorded approval of the procedure; [#23][batch].
-- Outcome: not applied (pending) — recurring workflow gap. A direct-facet exception is separate (L-006).
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Delta review, linked from `pr-workflow` step 5. A direct-facet exception is separate (L-006).
 - Later effect (later_effect): unknown; no use of a revised procedure.
 
 ### L-006 Do not infer a direct-review exception from a narrow delta (2026-12-12)
@@ -149,8 +154,8 @@ the only evidence.
 - Expected: where feasible, falsify a plausible finding before posting it; mark an untested hypothesis and do not present it as a measured result.
 - Proposed: describe a reviewer-session-only probe: use session scratch or a detached temporary worktree at the reviewed SHA; use local SDK configuration, check RAM and other emulator activity before Gradle, and run only the targeted test or isolated harness. Record input, command, observed result and what it cannot establish; remove only the reviewer's scratch. No project changes, emulator or full gate by default.
 - Evidence: [PR #18 first review, Nits][pr18-initial]; [PR #24 reviewer, bounded probes and proposal e][ref-24-review].
-- Owner decision: pending — no recorded approval of the recipe; [#23][batch].
-- Outcome: not applied (pending) — multiple real uses; add only the steps supported by observed runs.
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Reviewer-session probes, limited to steps supported by observed runs.
 - Later effect (later_effect): unknown; no later probe under the proposed guidance.
 
 ### L-008 Explain comment-only review without changing identity (2026-12-12)
@@ -159,8 +164,8 @@ the only evidence.
 - Expected: distinguish an independent session's verdict in the comment body from a GitHub approval.
 - Proposed: a wording-only sentence beside `--comment`: put the verdict in the body because the shared GitHub author account cannot approve its own PR.
 - Evidence: [#23 body, R5][batch]; [PR #18 final delta][pr18-final].
-- Owner decision: pending — no new substantive decision needed for the proposed wording; [#23][batch].
-- Outcome: not applied (pending) — cheap wording candidate; existing procedure already uses comment-only review.
+- Owner decision: pending — wording-only; included in this #23 batch for owner review; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `pr-workflow` step 5.4.
 - Later effect (later_effect): unknown; no wording change used yet.
 
 ### L-009 Profile consolidation needs traceable inputs (2026-12-12)
@@ -239,8 +244,8 @@ the only evidence.
 - Expected: the affected issue carries the actual decision, reason and context before a child cites it in DESIGN, PR or a lesson.
 - Proposed: clarify the affected-issue anchor and write-before-cite order in the existing owner-decision policy; point readers to it instead of restating it in each skill. Do not treat a relay as approval.
 - Evidence: [#20 owner decision][issue-20-owner], [PR #18 final delta][pr18-final], [#19 publication order][issue-19-order] and L-002.
-- Owner decision: pending — these are evidence of individual decisions, not approval of a policy change; [#23][batch].
-- Outcome: not applied (pending) — repeated need for durable, revision-specific decision records.
+- Owner decision: pending — drafted for owner approval in this #23 batch; the cited decisions are individual cases, not approval of the policy; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in this file, Triage and follow-up (owner-decision bullet).
 - Later effect (later_effect): unknown; no use of a revised policy.
 
 ### L-017 Do not move an approved head without a new request (2026-12-12)
@@ -249,8 +254,8 @@ the only evidence.
 - Expected: approval covers a particular SHA, not later author pushes or a rebased head.
 - Proposed: record the approved SHA and, in coordinator-led work, say that the author pushes after approval only on explicit request. If that alters the head, record the new SHA and obtain the review/owner confirmation the applicable route requires.
 - Evidence: [#23 body, A6][batch]; [PR #18 final delta][pr18-final]; [PR #22 rebased-head confirmation](https://github.com/stop-cran/md-reader-android/pull/22#issuecomment-7648473892).
-- Owner decision: pending — prior SHA-specific approvals do not authorize a general push policy; [#23][batch].
-- Outcome: not applied (pending) — two heads changed around approval; the new push restriction is still a proposal.
+- Owner decision: pending — drafted for owner approval in this #23 batch; prior SHA-specific approvals do not authorize the policy; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `pr-workflow` step 5 (post-approval pushes) and `docs/review-agents.md` Delta review (one SHA per review or approval).
 - Later effect (later_effect): unknown; no post-approval push under the proposed rule.
 
 ### L-018 Validate at the decoded-input and publication boundaries (2026-12-12)
@@ -259,8 +264,8 @@ the only evidence.
 - Expected: reject invalid inputs before identity or publication while preserving the last good state.
 - Proposed: add one author preflight for link, identity and source/store changes: decode then validate; use strict UTF-8 for byte-derived identity; compare bytes read with `Content-Length` where applicable; check cancellation before reporting errors; preserve state until successful commit. Exercise contract-relevant cases such as leading BOM/CRLF, nested containers, Markdown beyond the first token, and slug or lookup vectors (image alt, emoji-only, duplicates, Unicode, empty and encoded input) in focused tests rather than restating parser rules in profiles.
 - Evidence: [PR #18 first review][pr18-initial]; [#5 author, E3][ref-5-author] and [PR #24 first review][pr24-initial].
-- Owner decision: pending — no recorded owner approval of the author checklist; [#23][batch].
-- Outcome: not applied (pending) — related correctness gaps on independent product changes; fixes to those products are separate.
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted as one bullet in `kotlin-compose.instructions.md` (`**/*.kt`, so `:core` and `:app`); profiles unchanged. Slug vectors stay with the GitHub refinement and content-safety profile.
 - Later effect (later_effect): unknown; no later author preflight use.
 
 ### L-019 Key per-document state to document identity (2026-12-12)
@@ -309,9 +314,9 @@ the only evidence.
 - Expected: confirm the dependency is exposed before substantive authoring; lesson-only logging can proceed without it.
 - Proposed: ask stop-cran to make the package available or explicitly approve a change to the dependency rule. Do not substitute a source checkout or infer permission to bypass it.
 - Evidence: [#19 author reflection, item 3][ref-19]; [owner dependency decision][issue-19-order]; [#23 dependency status](https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7651165221).
-- Owner decision: pending — the existing installed-package decision stands; no remediation or exception is recorded.
-- Outcome: not applied (pending) — dependency remains unavailable in this session; no substantive changes authored.
-- Later effect (later_effect): unknown; no run with the package exposed.
+- Owner decision: modified — stop-cran kept the installed-package rule and asked for the package to be copied into the local skills folder ([relayed remediation](https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7651436963); Desktop chat via the coordinator, not a GitHub approval).
+- Outcome: applied (local install, outside the repo) — confirmed by the linked comment. The rule's skill name is corrected to `skill-methodology` from the `ai-knowledge` package in `ai-customization.instructions.md` on the #23 branch, pending owner approval.
+- Later effect (later_effect): 2026-12-12, #23 replacement session: `skill-methodology` appeared in the available skills and loaded by name; substantive authoring proceeded under it. Discovery in sessions started before the install was not retested.
 
 ### L-024 Preserve pre-publication reviewers' own reports (2026-12-12)
 - Skill/file: `pr-workflow`, pre-publication review handoff.
@@ -359,8 +364,8 @@ the only evidence.
 - Expected: a layout-budget test distinguishes usable visible area from node presence.
 - Proposed: for visibility-critical reader surfaces and controls, assert clipped visible bounds against the acceptance budget. Combine relevant stress states (stored copy, refresh error, large font) in the fixture instead of using `assertIsDisplayed()` alone.
 - Evidence: [PR #24 first delta, item 9][pr24-first-delta] and [second delta, J][pr24-second-delta]; [reviewer reflection, proposal c][ref-24-review]; [#5 author, E7][ref-5-author].
-- Owner decision: pending — no recorded approval of a scoped testing rule; [#23][batch].
-- Outcome: not applied (pending) — two concrete false-pass shapes justify a narrow proposal; no general ban on existence assertions.
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted as one scoped bullet in `kotlin-compose.instructions.md`; no general ban on existence assertions.
 - Later effect (later_effect): unknown; no later layout-budget change has used the proposed rule.
 
 ### L-029 Cover pre-31 manifest glob behavior with representative paths (2026-12-12)

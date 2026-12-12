@@ -46,10 +46,10 @@ The author session never reviews its own PR. The coordinator (or author) starts 
 
 1. Refreshes the base, then checks out the PR head: `git fetch origin main` followed by a separate `git fetch origin pull/<PR>/head`, then `git switch --detach FETCH_HEAD`; stop if either fetch fails. Keep the fetches separate so `FETCH_HEAD` is the PR head (#12). Records `git rev-parse HEAD` as the reviewed SHA. For a required pre-publication review (no PR yet), fetch `origin <branch>` instead of the PR ref, `git switch --detach <full SHA>` and stop if `FETCH_HEAD` differs from it; use `issue-<N>` in the patch name and return the report for recording on the issue instead of step 4's PR post.
 2. Writes the patch outside the repo: `git diff origin/main...HEAD > $env:TEMP\pr-<PR>.patch`.
-3. Invokes each selected profile in `.github/agents/` as a subagent with the handoff from `docs/review-agents.md` (patch path, head SHA, acceptance criteria, PR validation notes).
-4. Consolidates the reports, adds `Reviewed: <sha>`, and posts with `gh pr review <PR> -R stop-cran/md-reader-android --comment --body-file <file>` (as stop-cran).
+3. Saves the PR body verbatim outside the repo, then invokes each selected profile in `.github/agents/` as a subagent with the handoff from `docs/review-agents.md` (patch path, head SHA, acceptance criteria, PR body snapshot). Bounded probes follow [Reviewer-session probes](../../../docs/review-agents.md#reviewer-session-probes).
+4. Consolidates the reports, adds `Reviewed: <sha>`, and posts with `gh pr review <PR> -R stop-cran/md-reader-android --comment --body-file <file>` (as stop-cran). The verdict goes in the body: stop-cran also authored the PR, and GitHub does not let an author approve its own PR.
 
-The author adjudicates every finding on the PR (fixed / deferred to new issue / rejected with reason). If the head changes, request a delta review of the new SHA.
+The author adjudicates every finding on the PR (fixed / deferred to new issue / rejected with reason). If the head changes, follow [Delta review](../../../docs/review-agents.md#delta-review). After approval the author does not push to the approved head unless the coordinator or owner asks; any new head needs the review and owner confirmation its route requires. (#23, L-017)
 
 ## 6. Merge and clean up
 

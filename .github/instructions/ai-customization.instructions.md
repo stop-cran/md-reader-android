@@ -4,7 +4,7 @@ applyTo: ".github/copilot-instructions.md,.github/instructions/**,.github/agents
 
 # Maintaining instructions, skills and agents
 
-- Authors/coordinators maintaining guidance use the installed `ai-knowledge/skill-methodology` skill package (a package dependency, not a source repository checkout). Confirm it appears in the session's available skills; if absent, report that and ask the owner before authoring substantive changes. Ordinary runners, read-only reviewers and sessions logging a lesson entry do not need it. (#19)
+- Authors/coordinators maintaining guidance use the installed `skill-methodology` skill from the `ai-knowledge` package (a package dependency, not a source repository checkout). Confirm it appears in the session's available skills; if absent, report that and ask the owner before authoring substantive changes. Ordinary runners, read-only reviewers and sessions logging a lesson entry do not need it. (#19, #23 L-023)
 
 - Keep `.github/copilot-instructions.md` lean: only always-relevant facts. Topic rules go into an `applyTo`-scoped `.instructions.md`; procedures go into a skill.
 - Do not restate generic agent behavior the runtime already provides (be careful, run tests, ask when unsure). Write only repo-specific facts, invariants and commands.
