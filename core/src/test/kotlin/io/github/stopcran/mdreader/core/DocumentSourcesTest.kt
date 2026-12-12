@@ -2,6 +2,9 @@ package io.github.stopcran.mdreader.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocumentSourcesTest {
@@ -51,6 +54,22 @@ class DocumentSourcesTest {
         assertEquals(SourceKind.GITHUB_TREE, DocumentSources.classify("https://github.com/o/r/tree/main/docs"))
         assertEquals(SourceKind.LOCAL, DocumentSources.classify("content://documents/123"))
         assertEquals(SourceKind.WEB, DocumentSources.classify("https://github.com.evil.test/o/r/blob/main/a.md"))
+    }
+
+    @Test
+    fun `reader routes Markdown paths internally and other web targets externally`() {
+        assertTrue(DocumentSources.isMarkdownLink("HTTPS://Example.com/doc.MD#part"))
+        assertTrue(DocumentSources.isMarkdownLink("https://example.com/doc%2Emarkdown?download=1"))
+        assertFalse(DocumentSources.isMarkdownLink("https://example.com/picture.png?name=doc.md"))
+        assertFalse(DocumentSources.isMarkdownLink("https://example.com/page#doc.md"))
+    }
+
+    @Test
+    fun `reader links cannot open local content or unsafe schemes`() {
+        listOf("#part", "../next.md", "file:///private/doc.md", "content://documents/1",
+            "javascript:alert(1)", "https://user:password@example.com/doc.md").forEach { target ->
+            assertThrows(IllegalArgumentException::class.java) { DocumentSources.isMarkdownLink(target) }
+        }
     }
 
     @Test(expected = IllegalArgumentException::class)

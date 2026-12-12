@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.stopcran.mdreader.R
+import io.github.stopcran.mdreader.reader.MarkdownReader
 import java.text.DateFormat
 import java.util.Date
 
@@ -34,16 +36,17 @@ internal fun SourcesScreen(
     onOpen: (String) -> Unit,
     onPick: () -> Unit,
     onFolder: () -> Unit,
+    onLink: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf("") }
     Surface(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.safeDrawingPadding().padding(16.dp),
+        Column(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
+            Column {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                 OutlinedTextField(value = url, onValueChange = { url = it },
                     label = { Text(stringResource(R.string.document_url)) }, singleLine = true,
@@ -63,33 +66,41 @@ internal fun SourcesScreen(
                 if (state.folderGranted) Text(stringResource(R.string.folder_saved))
             }
             state.document?.let { document ->
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(document.source.title, style = MaterialTheme.typography.titleLarge)
-                        if (document.stored) Text(stringResource(R.string.offline_copy,
-                            DateFormat.getDateTimeInstance().format(Date(document.fetchedAt))))
-                        Text(document.text)
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(document.source.title, style = MaterialTheme.typography.titleLarge)
+                    if (document.stored) Text(stringResource(R.string.offline_copy,
+                        DateFormat.getDateTimeInstance().format(Date(document.fetchedAt))))
                 }
+                MarkdownReader(
+                    markdown = document.text,
+                    sourceIdentity = document.source.identity,
+                    onLink = { _, target -> onLink(target) },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
-            item {
-                Row {
-                    Text(stringResource(R.string.recent_documents), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = onClear) { Text(stringResource(R.string.clear_history)) }
-                }
+            Row {
+                Text(stringResource(R.string.recent_documents), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = onClear) { Text(stringResource(R.string.clear_history)) }
             }
-            items(state.recents, key = { it.identity }) { recent ->
-                Row {
-                    TextButton(onClick = { onOpen(recent.sourceUrl) }, modifier = Modifier.weight(1f)) {
-                        Column {
-                            Text(recent.title)
-                            recent.lastOpened?.let {
-                                Text(DateFormat.getDateTimeInstance().format(Date(it)),
-                                    style = MaterialTheme.typography.bodySmall)
+            LazyColumn(
+                modifier = if (state.document == null) Modifier.weight(1f) else Modifier.heightIn(max = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(state.recents, key = { it.identity }) { recent ->
+                    Row {
+                        TextButton(onClick = { onOpen(recent.sourceUrl) }, modifier = Modifier.weight(1f)) {
+                            Column {
+                                Text(recent.title)
+                                recent.lastOpened?.let {
+                                    Text(DateFormat.getDateTimeInstance().format(Date(it)),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
+                        TextButton(onClick = { onRemove(recent.identity) }) {
+                            Text(stringResource(R.string.remove_recent))
+                        }
                     }
-                    TextButton(onClick = { onRemove(recent.identity) }) { Text(stringResource(R.string.remove_recent)) }
                 }
             }
         }

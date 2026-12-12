@@ -139,7 +139,7 @@ class SourcesViewModel(application: Application) : AndroidViewModel(application)
         mutableState.value = mutableState.value.copy(recents = recents)
     }
 
-    private fun report(failure: Exception) {
+    internal fun report(failure: Exception) {
         Log.w("MDReader", "Document operation failed", failure)
         mutableState.value = mutableState.value.copy(
             loading = false, error = failure.message ?: failure.javaClass.simpleName,

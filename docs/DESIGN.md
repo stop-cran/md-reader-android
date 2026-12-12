@@ -95,6 +95,15 @@ https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 
 **D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid 200 replaces bytes; 304 retains bytes and advances freshness. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages, malformed encoding and binary controls. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; relative navigation, listings, reading position and images remain later items. (#5)
 
+The source screen hosts `MarkdownReader` in bounded remaining space, separate
+from the recent-history list, and passes the stable document identity so refresh
+does not create a new reader identity. Absolute HTTP(S) `.md`/`.markdown` links
+return to source loading; other web targets use an external browsable intent.
+Relative links, fragments and local/unsafe schemes are not launched from
+untrusted Markdown; unsupported targets and missing handlers are reported
+without discarding the displayed copy. Source URL fragments remain separate
+initial-target metadata; anchor navigation belongs to the later navigation item.
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.

@@ -101,6 +101,14 @@ object DocumentSources {
 
     fun fragment(value: String): String? = checkedUri(value).fragment
 
+    fun isMarkdownLink(value: String): Boolean {
+        require(URI(value.trim()).scheme?.lowercase() in listOf("http", "https")) {
+            "Only absolute HTTP(S) reader links are supported; relative links require a later update"
+        }
+        val path = checkedUri(value).path.orEmpty().lowercase()
+        return path.endsWith(".md") || path.endsWith(".markdown")
+    }
+
     fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
         .replace("+", "%20")
 

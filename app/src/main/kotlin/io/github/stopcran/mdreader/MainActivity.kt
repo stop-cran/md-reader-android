@@ -2,6 +2,8 @@ package io.github.stopcran.mdreader
 
 import android.os.Bundle
 import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +19,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stopcran.mdreader.sources.SourcesScreen
 import io.github.stopcran.mdreader.sources.SourcesViewModel
 import androidx.compose.runtime.getValue
+import io.github.stopcran.mdreader.core.DocumentSources
+import java.net.URISyntaxException
 
 class MainActivity : ComponentActivity() {
     private val sources by lazy { ViewModelProvider(this)[SourcesViewModel::class.java] }
@@ -38,7 +42,8 @@ class MainActivity : ComponentActivity() {
             MdReaderTheme {
                 val state by sources.state.collectAsStateWithLifecycle()
                 SourcesScreen(
-                    state, sources::open, ::pickDocument, ::pickFolder, sources::removeRecent, sources::clearRecents,
+                    state, sources::open, ::pickDocument, ::pickFolder, ::openLink,
+                    sources::removeRecent, sources::clearRecents,
                 )
             }
         }
@@ -57,6 +62,25 @@ class MainActivity : ComponentActivity() {
             type = "*/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         })
+    }
+
+    private fun openLink(target: String) {
+        try {
+            if (DocumentSources.isMarkdownLink(target)) {
+                sources.open(target)
+            } else {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.trim()).normalizeScheme())
+                    .addCategory(Intent.CATEGORY_BROWSABLE))
+            }
+        } catch (failure: ActivityNotFoundException) {
+            sources.report(failure)
+        } catch (failure: IllegalArgumentException) {
+            sources.report(failure)
+        } catch (failure: URISyntaxException) {
+            sources.report(failure)
+        } catch (failure: SecurityException) {
+            sources.report(failure)
+        }
     }
 
     private fun pickFolder() {
