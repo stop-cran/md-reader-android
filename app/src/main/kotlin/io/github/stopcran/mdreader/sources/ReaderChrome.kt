@@ -93,6 +93,7 @@ internal fun ReaderChrome(
     onSources: () -> Unit,
     onOpen: (String) -> Unit,
     onPick: () -> Unit,
+    parse: (String) -> MarkdownDocument = { MarkdownParser().parse(it) },
     content: @Composable () -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -102,15 +103,15 @@ internal fun ReaderChrome(
     LaunchedEffect(drawer) { snapshotFlow { opening }.drop(1).collect { drawer.close() } }
     val visible = drawer.currentValue == DrawerValue.Open || drawer.targetValue == DrawerValue.Open
     val text = state.document?.text.orEmpty()
-    // Parsed once per text, on first drawer use; reopening reuses it and a text change cancels it.
-    var wanted by remember(text) { mutableStateOf(false) }
+    // Parsed on first drawer use per document, then once per text; reopening reuses it and a text change cancels it.
+    var wanted by remember(state.document?.source?.identity) { mutableStateOf(false) }
     LaunchedEffect(visible) { if (visible) wanted = true }
     val parsed by produceState(ChromeContents(), text, wanted) {
         value = ChromeContents()
         if (wanted) {
             value = withContext(Dispatchers.Default) {
                 try {
-                    ChromeContents(MarkdownParser().parse(text))
+                    ChromeContents(parse(text))
                 } catch (failure: IllegalArgumentException) {
                     Log.e("ReaderChrome", "Invalid Markdown parser input", failure)
                     ChromeContents(failed = true)

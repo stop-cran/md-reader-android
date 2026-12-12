@@ -47,6 +47,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.stopcran.mdreader.MdReaderTheme
+import io.github.stopcran.mdreader.ReaderSettings
+import io.github.stopcran.mdreader.core.markdown.MarkdownParser
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
 import io.github.stopcran.mdreader.core.DocumentSource
 import io.github.stopcran.mdreader.data.OpenDocument
 import org.junit.Rule
@@ -597,6 +602,31 @@ class SourcesScreenTest {
             rule.onNodeWithTag("reader-drawer").performScrollToIndex(0)
             rule.onNodeWithText("Close menu").performClick()
         }
+    }
+
+    @Test
+    fun `drawer parses each text once, reuses it on reopening and reparses a refresh`() {
+        val parsed = mutableListOf<String>()
+        val source = DocumentSource("web:parse", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        var text by mutableStateOf("# One")
+        rule.setContent {
+            MdReaderTheme {
+                ReaderChrome(SourcesState(document = OpenDocument(source, text, 0L, true)),
+                    remember { LazyListState() }, ReaderSettings(), {}, {}, {}, {}, {},
+                    parse = { parsed += it; MarkdownParser().parse(it) }) { Text("body") }
+            }
+        }
+        rule.runOnIdle { assertEquals(emptyList<String>(), parsed) }
+        openMenu()
+        rule.waitUntil(5000) { rule.runOnIdle { parsed.size == 1 } }
+        rule.onNodeWithText("Close menu").performClick()
+        openMenu()
+        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.runOnIdle { text = "# Two" }
+        rule.waitUntil(5000) { rule.runOnIdle { parsed.size >= 2 } }
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(listOf("# One", "# Two"), parsed) }
     }
 
     private fun openMenu() {
