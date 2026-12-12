@@ -30,7 +30,8 @@ data class MarkdownBlock(
     val headingLevel: Int = 0,
     val quoteDepth: Int = 0,
     val listDepth: Int = 0,
-    val marker: ListMarker? = null,
+    /** List markers starting on this block, outermost first (`- - a` has two). */
+    val markers: List<ListMarker> = emptyList(),
     val table: List<List<TableCell>> = emptyList(),
 )
 
@@ -46,5 +47,32 @@ data class MarkdownDocument(
         return if (insertion >= 0) insertion else (-insertion - 2).coerceAtLeast(0)
     }
 
-    fun blockForAnchor(slug: String): Int? = headings.firstOrNull { it.slug == slug }?.blockIndex
+    /**
+     * [fragment] excludes the leading `#`. It is percent-decoded once as UTF-8 (`+` stays literal) and must
+     * equal a generated GitHub slug exactly. Empty, decoded-empty or malformed fragments match nothing.
+     */
+    fun blockForAnchor(fragment: String): Int? {
+        val slug = percentDecode(fragment)
+        if (slug.isNullOrEmpty()) return null
+        return headings.firstOrNull { it.slug == slug }?.blockIndex
+    }
+}
+
+private const val HEX_RADIX = 16
+private val MALFORMED_ESCAPE = Regex("%(?![0-9A-Fa-f]{2})")
+private val DECODE_TOKEN = Regex("%([0-9A-Fa-f]{2})|[^%]+")
+
+private fun percentDecode(value: String): String? {
+    if (MALFORMED_ESCAPE.containsMatchIn(value)) return null
+    val output = java.io.ByteArrayOutputStream()
+    DECODE_TOKEN.findAll(value).forEach { token ->
+        val escape = token.groups[1]?.value
+        val bytes = if (escape != null) byteArrayOf(escape.toInt(HEX_RADIX).toByte()) else token.value.toByteArray()
+        output.write(bytes)
+    }
+    return try {
+        Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(output.toByteArray())).toString()
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        null
+    }
 }

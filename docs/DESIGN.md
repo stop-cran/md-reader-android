@@ -19,7 +19,7 @@ flavour and offset AST are suitable, but its documented LF normalization would
 require another original-source offset map for CRLF documents. Commonmark's
 original-input spans and explicit extension set are the simpler fit here.
 Neither HTML rendering nor the parser's default heading-anchor renderer is used.
-GitHub-style slugs come from visible heading text with locale-independent
+GitHub-style slugs come from visible heading text (raw HTML and image alt text excluded) with locale-independent
 lowercasing, punctuation removal, Unicode letters/numbers/marks, spaces replaced
 by hyphens, and document-wide duplicate/suffix collision handling. (#4)
 
@@ -27,11 +27,16 @@ Parser AST classes remain private to the implementation. `MarkdownDocument`
 exposes flattened renderable blocks, inline styles/link targets/image
 placeholders, heading-to-block indices and `SourceRange`. Lines are **one-based**;
 offsets are **UTF-16 indices in the unchanged input**, with an exclusive end.
-Ranges cover parser-reported spans, not a regenerated Markdown string.
-Quotes and lists retain depth/marker context while their leaf blocks are
+Ranges cover parser-reported spans, not a regenerated Markdown string. A leading
+U+FEFF is skipped before parsing; offsets still index the original input.
+Quotes and lists retain depth and every marker starting on that block (outermost
+first, so `- - a` keeps two bullets) while their leaf blocks are
 separate lazy items. `blockAtLine` maps blank lines to the preceding block,
 clamps to document bounds, and returns null for documents without renderable
-blocks; `blockForAnchor` returns the heading's block or null. Keys are deterministic
+blocks. `blockForAnchor(fragment)` takes a fragment without `#`, percent-decodes
+it once as UTF-8 (`+` stays literal), and matches generated slugs exactly;
+empty, decoded-empty or malformed fragments match nothing, so an emoji-only
+heading's empty slug is unreachable by anchor. Keys are deterministic
 for unchanged source, not edit-stable IDs. These are the shared mapping boundary
 for #6/#7, not persisted reading state.
 
@@ -72,14 +77,16 @@ horizontally; raw HTML is inert literal text, never HTML; images are placeholder
 and never fetch. The launcher sample is thin replaceable wiring.
 Source opening, persistence/history, chrome and real images remain #5–#9.
 
-Long-document parsing is eager on a background dispatcher; UI block composition
-is lazy. A 1,071,000-byte repeated-block fixture produces 34,000 blocks; the core
+Long-document parsing is eager on a background dispatcher. UI composition is lazy
+**per block** only: a single paragraph, code block or whole table is composed,
+measured and laid out whole as soon as any part of it is visible. Finer laziness
+and the large single-block emulator check are tracked in #21. A 1,071,000-byte repeated-block fixture produces 34,000 blocks; the core
 test initially parsed it in 662 ms on the development host. The debug-only
 `ReaderProbeActivity` provides that fixture and a large single paragraph for
 reproducible emulator checks. The initial shared-host run measured 53.45% jank
 (174 frames) under RAM pressure: **smooth-scrolling acceptance is not established
 by that run**, and Pixel 9/physical-device performance remains unverified.
-Final sequenced measurements and remaining limitations must be reported on the PR.
+An unpressured 1 MB smooth-scrolling measurement is deferred to #20 (owner decision).
 
 ## Invariants
 

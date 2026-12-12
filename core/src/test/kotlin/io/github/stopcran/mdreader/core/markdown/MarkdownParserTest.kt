@@ -35,7 +35,7 @@ class MarkdownParserTest {
         assertTrue(paragraph.content.styles.any { it.style == InlineStyle.STRONG })
         assertTrue(paragraph.content.styles.any { it.style == InlineStyle.STRIKETHROUGH })
         assertEquals(listOf("../other.md#part", "https://example.com"), paragraph.content.links.map { it.target })
-        assertEquals(listOf(true, false), document.blocks.mapNotNull { it.marker?.checked })
+        assertEquals(listOf(true, false), document.blocks.mapNotNull { it.markers.lastOrNull()?.checked })
         val rows = document.blocks.first { it.kind == BlockKind.TABLE }.table
         assertEquals(2, rows.size)
         assertEquals(CellAlignment.RIGHT, rows[1][1].alignment)
@@ -50,7 +50,7 @@ class MarkdownParserTest {
         assertEquals(listOf("first", "continuation", "nested", "last"), document.blocks.map { it.content.text })
         assertEquals(listOf(1, 1, 2, 1), document.blocks.map { it.listDepth })
         assertTrue(document.blocks.all { it.quoteDepth == 1 })
-        assertEquals(listOf(3, null, null, 4), document.blocks.map { it.marker?.number })
+        assertEquals(listOf(3, null, null, 4), document.blocks.map { it.markers.lastOrNull()?.number })
         assertEquals(listOf(1, 3, 5, 7), document.blocks.map { it.source.startLine })
         assertEquals(document.blocks.size, document.blocks.map { it.key }.distinct().size)
     }
@@ -58,8 +58,8 @@ class MarkdownParserTest {
     @Test
     fun `nested task marker does not turn its parent into a task`() {
         val document = parser.parse("- parent\n  - [x] nested task")
-        assertNull(document.blocks.first().marker?.checked)
-        assertEquals(true, document.blocks.last().marker?.checked)
+        assertNull(document.blocks.first().markers.lastOrNull()?.checked)
+        assertEquals(true, document.blocks.last().markers.lastOrNull()?.checked)
     }
 
     @Test
@@ -106,9 +106,55 @@ class MarkdownParserTest {
     @Test
     fun `inline HTML stays literal but does not pollute heading anchors`() {
         val document = parser.parse("# <b>Hi</b> &amp; ![cat](cat.png)\n\n`<b>` <i>text</i>  \nnew line")
-        assertEquals("hi--cat", document.headings.single().slug)
+        assertEquals("hi--", document.headings.single().slug)
         assertTrue(document.blocks[0].content.text.startsWith("<b>Hi</b> & "))
         assertTrue(document.blocks[1].content.text.contains("<i>text</i>\n"))
+    }
+
+    @Test
+    fun `heading slugs exclude image alt text like GitHub anchors`() {
+        val document = parser.parse(
+            "# Project ![build](https://ci/badge.svg) [![cov](c.svg)](https://cov)\n# ![logo](l.png) Docs",
+        )
+        assertEquals(listOf("project--", "-docs"), document.headings.map { it.slug })
+        assertEquals("build", document.blocks[0].content.images.first().alt)
+    }
+
+    @Test
+    fun `nested list items starting on one line keep every marker`() {
+        val document = parser.parse("- - a\n  - b\n1. - [x] c")
+        val depths = document.blocks.map { block -> block.markers.map { it.depth } }
+        assertEquals(listOf(listOf(1, 2), listOf(2), listOf(1, 2)), depths)
+        assertEquals(1, document.blocks[2].markers.first().number)
+        assertEquals(true, document.blocks[2].markers.last().checked)
+    }
+
+    @Test
+    fun `leading BOM is ignored while offsets index the original source`() {
+        val source = "\uFEFF# Title\n\nText"
+        val document = parser.parse(source)
+        assertEquals(BlockKind.HEADING, document.blocks[0].kind)
+        assertEquals("title", document.headings.single().slug)
+        fun text(index: Int) = document.blocks[index].source.let { source.substring(it.startOffset, it.endOffset) }
+        assertEquals("# Title", text(0))
+        assertEquals("Text", text(1))
+        assertEquals(3, document.blocks[1].source.startLine)
+    }
+
+    @Test
+    fun `anchor lookup percent decodes once and never matches empty fragments`() {
+        val document = parser.parse("# 🚀\n# Привет мир\n# 100% done\n# a+b")
+        assertEquals("", document.headings[0].slug)
+        assertNull(document.blockForAnchor(""))
+        assertEquals(1, document.blockForAnchor("привет-мир"))
+        assertEquals(1, document.blockForAnchor("%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82-%D0%BC%D0%B8%D1%80"))
+        assertEquals(2, document.blockForAnchor("100-done"))
+        assertEquals(3, document.blockForAnchor("ab"))
+        assertNull(document.blockForAnchor("a+b"))
+        assertNull(document.blockForAnchor("%2"))
+        assertNull(document.blockForAnchor("%FF"))
+        assertNull(document.blockForAnchor("%25"))
+        assertNull(document.blockForAnchor("Privet"))
     }
 
     @Test

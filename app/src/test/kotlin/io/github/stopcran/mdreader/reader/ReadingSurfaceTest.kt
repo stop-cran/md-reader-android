@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -110,6 +111,25 @@ class ReadingSurfaceTest {
         val point = layouts.single().getBoundingBox(1).center
         rule.onNodeWithText("new").performTouchInput { down(point); up() }
         rule.runOnIdle { assertEquals(listOf("new-source" to "new.md"), opened) }
+    }
+
+    @Test
+    fun `default scroll position resets when source identity changes`() {
+        val source = mutableStateOf("a")
+        rule.setContent {
+            MdReaderTheme {
+                MarkdownReader(
+                    "# Top ${source.value}\n\n" + "Filler paragraph.\n\n".repeat(200),
+                    source.value, { _, _ -> }, Modifier.fillMaxSize(),
+                )
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Top a").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("markdown-reader").performScrollToIndex(150)
+        rule.onNodeWithText("Top a").assertDoesNotExist()
+        rule.runOnIdle { source.value = "b" }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Top b").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Top b").assertIsDisplayed()
     }
 
     @Test

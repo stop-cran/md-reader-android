@@ -43,16 +43,18 @@ class MarkdownParser {
         )
         .build()
 
+    /** A leading U+FEFF is not parsed as content; source offsets still index the original [source]. */
     fun parse(source: String): MarkdownDocument {
-        val builder = DocumentBuilder()
-        builder.walk(parser.parse(source), Context())
+        val shift = if (source.startsWith('\uFEFF')) 1 else 0
+        val builder = DocumentBuilder(shift)
+        builder.walk(parser.parse(source.substring(shift)), Context())
         return MarkdownDocument(builder.blocks, builder.headings, countLines(source))
     }
 }
 
 private data class Context(val quotes: Int = 0, val listDepth: Int = 0)
 
-private class DocumentBuilder {
+private class DocumentBuilder(private val offsetShift: Int) {
     val blocks = mutableListOf<MarkdownBlock>()
     val headings = mutableListOf<HeadingAnchor>()
     private val slugs = HeadingSlugs()
@@ -65,7 +67,7 @@ private class DocumentBuilder {
             is Paragraph -> add(node, context, BlockKind.PARAGRAPH, inlineText(node))
             is Heading -> {
                 val text = inlineText(node)
-                val title = headingText(node)
+                val title = plainText(node, includeImages = false)
                 headings += HeadingAnchor(slugs.next(title), title, node.level, blocks.size)
                 add(node, context, BlockKind.HEADING, text)
             }
@@ -84,7 +86,10 @@ private class DocumentBuilder {
             val checked = children(item).filterIsInstance<TaskListItemMarker>().firstOrNull()?.isChecked
             val marker = ListMarker(context.listDepth + 1, start?.plus(index), checked)
             children(item).forEach { walk(it, context.copy(listDepth = marker.depth)) }
-            if (blocks.size > before) blocks[before] = blocks[before].copy(marker = marker)
+            // Outer markers are prepended so `- - a` keeps both bullets, outermost first.
+            if (blocks.size > before) {
+                blocks[before] = blocks[before].let { it.copy(markers = listOf(marker) + it.markers) }
+            }
         }
     }
 
@@ -100,7 +105,8 @@ private class DocumentBuilder {
         val first = spans.minBy { it.inputIndex }
         val last = spans.maxBy { it.inputIndex + it.length }
         val range = SourceRange(
-            first.lineIndex + 1, last.lineIndex + 1, first.inputIndex, last.inputIndex + last.length,
+            first.lineIndex + 1, last.lineIndex + 1,
+            first.inputIndex + offsetShift, last.inputIndex + last.length + offsetShift,
         )
         blocks += MarkdownBlock(
             key = "${range.startOffset}:${range.endOffset}:$kind",
@@ -129,13 +135,15 @@ private fun tableRows(node: Node): List<List<TableCell>> = descendants(node).fil
 
 private fun inlineText(node: Node): MarkdownText = InlineBuilder().apply { walkChildren(node) }.build()
 
-private fun headingText(node: Node): String = buildString {
+/** Text content without raw HTML; GitHub heading anchors also exclude image alt text. */
+private fun plainText(node: Node, includeImages: Boolean = true): String = buildString {
     fun visit(current: Node) {
         when (current) {
             is Text -> append(current.literal)
             is Code -> append(current.literal)
             is SoftLineBreak, is HardLineBreak -> append(' ')
             is HtmlInline -> Unit
+            is Image -> if (includeImages) children(current).forEach(::visit)
             else -> children(current).forEach(::visit)
         }
     }
@@ -164,7 +172,7 @@ private class InlineBuilder {
             is SoftLineBreak -> text.append(' ')
             is HardLineBreak -> text.append('\n')
             is Image -> {
-                images += MarkdownImage(start, headingText(node), node.destination)
+                images += MarkdownImage(start, plainText(node), node.destination)
                 text.append('\uFFFC')
             }
             is Link -> {

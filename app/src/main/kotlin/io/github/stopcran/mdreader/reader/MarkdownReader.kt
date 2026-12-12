@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +28,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +59,7 @@ fun MarkdownReader(
     onLink: (sourceIdentity: String, target: String) -> Unit,
     modifier: Modifier = Modifier,
     justifyParagraphs: Boolean = true,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberSaveable(sourceIdentity, saver = LazyListState.Saver) { LazyListState() },
 ) {
     val parser = remember { MarkdownParser() }
     val parsed by key(markdown, sourceIdentity) {
@@ -143,8 +143,9 @@ private fun BlockSurface(
                 modifier = Modifier.padding(end = 8.dp),
             )
         }
-        Row(Modifier.weight(1f).padding(start = (block.listDepth * 12).dp)) {
-            block.marker?.let { marker ->
+        val indent = block.listDepth - block.markers.size.coerceAtLeast(1) + 1
+        Row(Modifier.weight(1f).padding(start = (indent * 12).dp)) {
+            block.markers.forEach { marker ->
                 val text = when (marker.checked) {
                     true -> "[x]"
                     false -> "[ ]"
