@@ -20,14 +20,20 @@ This route is the default: deviate only within the ownership rules below, report
 ```powershell
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 & "$sdk\emulator\emulator.exe" -list-avds      # choose the AVD by name
+$avd = '<AvdName>'
 adb devices                                    # serials already in use
 $port = 5554; while ((adb devices) -match "emulator-$port") { $port += 2 }   # first free even port
 $s = "emulator-$port"
-Start-Process "$sdk\emulator\emulator.exe" -ArgumentList '-avd','<AvdName>','-port',"$port",'-no-snapshot-load','-no-snapshot-save' -WindowStyle Hidden
+Start-Process "$sdk\emulator\emulator.exe" -ArgumentList '-avd',$avd,'-port',"$port",'-no-snapshot-load','-no-snapshot-save' -WindowStyle Hidden
 adb -s $s wait-for-device; do { Start-Sleep 5 } until ((adb -s $s shell getprop sys.boot_completed) -match '1')
+$avdOutput = @(adb -s $s emu avd name)
+if ($LASTEXITCODE -ne 0 -or $avdOutput.Count -eq 0 -or $avdOutput[0].Trim() -cne $avd) {
+    throw "AVD ownership check failed for ${s}: $($avdOutput -join '; '). Do not use or stop this serial; retry startup on a newly checked free port."
+}
 ```
 
 - `wait-for-device` alone returns before Android has booted; poll `sys.boot_completed` (about 1 minute).
+- Parallel starts can race for the same free port (#12). The first trimmed AVD-name output line must match `$avd` before any app commands; a failed check aborts this attempt without sending shutdown commands to that serial. A name match does not replace the requirement to use an AVD you started in this session.
 - `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; use both flags.
 
 ## Install and launch

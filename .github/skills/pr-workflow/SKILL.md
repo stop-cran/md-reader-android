@@ -41,7 +41,7 @@ Steps run in PowerShell on Windows. `<N>` is the issue number, `<PR>` the PR num
 
 The author session never reviews its own PR. The coordinator (or author) starts a nested session whose prompt names the PR, the issue and the facets from the routing table in `docs/review-agents.md`. That reviewer session runs as the default agent and:
 
-1. Checks out the PR head: `git fetch origin pull/<PR>/head; git switch --detach FETCH_HEAD`; records `git rev-parse HEAD` as the reviewed SHA.
+1. Refreshes the base, then checks out the PR head: `git fetch origin main` followed by a separate `git fetch origin pull/<PR>/head`, then `git switch --detach FETCH_HEAD`; stop if either fetch fails. Keep the fetches separate so `FETCH_HEAD` is the PR head (#12). Records `git rev-parse HEAD` as the reviewed SHA.
 2. Writes the patch outside the repo: `git diff origin/main...HEAD > $env:TEMP\pr-<PR>.patch`.
 3. Invokes each selected profile in `.github/agents/` as a subagent with the handoff from `docs/review-agents.md` (patch path, head SHA, acceptance criteria, PR validation notes).
 4. Consolidates the reports, adds `Reviewed: <sha>`, and posts with `gh pr review <PR> -R stop-cran/md-reader-android --comment --body-file <file>` (as stop-cran).
