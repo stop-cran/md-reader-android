@@ -99,12 +99,21 @@ handle tuning is tracked in #10.
 Initial URL fragments open the matching heading, including when explicitly
 opening the same fragment again; refresh retains the source anchor. In-document
 links push visits, Back restores each visit's position, and Back at the root
-closes the document durably. Relative links remain a later roadmap item.
+closes the document durably.
+
+Links in GitHub documents resolve like GitHub: relative, root-relative (`/x.md`
+is the repository root), `../`, encoded names and fragments stay within the
+same repository and ref. Markdown files and folders open in the app; other files
+and sites open in an external app; unresolvable links are reported. GitHub
+folder URLs (`/tree/<ref>/<path>` and repository roots) open as a generated
+listing, folders first, with the folder README below it, and are kept offline
+like documents. Folders use GitHub's unauthenticated API (60 requests per hour);
+when it is exhausted MD Reader says so and keeps saved copies.
 
 **Folder** requests optional persistent provider access for future relative
 links. If the provider declines permission, MD Reader reports it; an imported
-document's stored copy remains available. GitHub folder listings, local relative
-navigation and offline images are not implemented by the sources/store item.
+document's stored copy remains available. Local relative navigation is not
+implemented yet.
 
 ## License
 

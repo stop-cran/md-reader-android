@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import io.github.stopcran.mdreader.core.GitHubRefResolver
+import io.github.stopcran.mdreader.core.github.LinkTarget
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
 import io.github.stopcran.mdreader.core.reading.ReadingPosition
 import io.github.stopcran.mdreader.data.DocumentDatabase
@@ -489,6 +490,33 @@ class SourcesViewModelTest {
 
     private fun idle(model: SourcesViewModel) {
         pumpUntil { model.viewModelScope.coroutineContext[Job]!!.children.none { !it.isCompleted } }
+    }
+
+    @Test
+    fun `links resolve against the displayed document and GitHub files fall back to an external handler`() {
+        val repository = repository(HttpTransport { url, _ ->
+            when {
+                url.endsWith("/a.md") -> result("# A")
+                url == "https://api.github.com/repos/o/r/contents/LICENSE?ref=main" ->
+                    HttpResult(200, """{"type":"file"}""".toByteArray(), "application/json", null, null)
+                else -> HttpResult(404, byteArrayOf(), null, null, null)
+            }
+        })
+        val model = model(repository)
+        assertTrue(model.resolveLink("b.md") is LinkTarget.Unresolvable)
+        model.open("https://example.com/docs/a.md")
+        pumpUntil { model.state.value.document != null && !model.state.value.loading }
+        assertEquals(LinkTarget.Internal("https://example.com/docs/b.md"), model.resolveLink("b.md"))
+        val session = model.state.value.session
+        val link = model.resolveLink("https://github.com/o/r/tree/main/LICENSE") as LinkTarget.Internal
+        model.follow(link.url)
+        pumpUntil { model.state.value.externalLink != null }
+        assertEquals("https://github.com/o/r/blob/main/LICENSE", model.state.value.externalLink)
+        assertFalse(model.state.value.loading)
+        assertNull(model.state.value.error)
+        assertEquals(session, model.state.value.session)
+        model.externalLinkShown()
+        assertNull(model.state.value.externalLink)
     }
 
     private fun repository(http: HttpTransport) = DocumentRepository(database, directory, http,

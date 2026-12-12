@@ -22,6 +22,7 @@
     <string name="sources">Sources</string>
     <string name="source_attention">Open Sources for operation details.</string>
     <string name="no_external_handler">No external app can open this link.</string>
+    <string name="link_unresolvable">Cannot open link: %1$s</string>
     <string name="open_external_link">Open link with</string>
     <string name="section_missing">Section “%1$s” was not found.</string>
     <string name="open_reader_menu">Open reader menu</string>

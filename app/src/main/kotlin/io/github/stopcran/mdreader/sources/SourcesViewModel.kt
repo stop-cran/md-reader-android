@@ -9,8 +9,11 @@ import androidx.lifecycle.viewModelScope
 import io.github.stopcran.mdreader.data.DocumentRecord
 import io.github.stopcran.mdreader.data.OpenDocument
 import io.github.stopcran.mdreader.data.DocumentRepository
+import io.github.stopcran.mdreader.data.OpenExternally
 import io.github.stopcran.mdreader.data.ReadingStateStore
 import io.github.stopcran.mdreader.MdReaderApplication
+import io.github.stopcran.mdreader.core.github.LinkResolver
+import io.github.stopcran.mdreader.core.github.LinkTarget
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
 import io.github.stopcran.mdreader.core.reading.NavigationSession
 import io.github.stopcran.mdreader.core.reading.ReadingPosition
@@ -47,6 +50,8 @@ data class SourcesState(
     val initialFragment: String? = null,
     val initialPosition: ReadingPosition? = null,
     val missingSection: String? = null,
+    // #8: a GitHub path that turned out to be a file, to be opened by an external handler once.
+    val externalLink: String? = null,
 )
 
 @Suppress("TooManyFunctions")
@@ -209,6 +214,14 @@ class SourcesViewModel internal constructor(
         persist { readingState.fragmentApplied(visitId) }
     }
 
+    /** Resolves a link of the displayed document (D-010); routing it is the caller's job. */
+    fun resolveLink(target: String): LinkTarget =
+        LinkResolver.resolve(mutableState.value.document?.source?.identity, target)
+
+    fun externalLinkShown() {
+        mutableState.value = mutableState.value.copy(externalLink = null)
+    }
+
     fun noticeShown() {
         mutableState.value = mutableState.value.copy(missingSection = null)
     }
@@ -254,7 +267,12 @@ class SourcesViewModel internal constructor(
 
     private fun load(url: String, push: Boolean) {
         startOpening { token ->
-            val document = withContext(Dispatchers.IO) { repository.open(url) }
+            val document = try {
+                withContext(Dispatchers.IO) { repository.open(url) }
+            } catch (file: OpenExternally) {
+                mutableState.value = mutableState.value.copy(loading = false, externalLink = file.url)
+                return@startOpening
+            }
             commitVisit(url, document, push, token)
             updateRecents()
             refresh(document)

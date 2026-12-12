@@ -103,7 +103,7 @@ https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 
 **D-006 Source identity and durable offline documents** — Pure core logic classifies sources and separates identity, download URL and initial fragment. Public GitHub blob/raw forms share owner/repository/ref/path identity; owner/repository are case-insensitive, ref/path are not. Slash refs require a unique verified commit-and-file split from GitHub's API, not a guessed prefix. GitHub percent-encoded path segments decode once as strict UTF-8; malformed sequences are rejected before alias lookup. Other web identities retain raw escapes, including legacy non-UTF-8 paths, without collapsing distinct URLs. Encoded separators are allowed within verified refs but rejected within GitHub document path segments, rather than collapsed into directories; explicitly encoded refs do not create unchecked ambiguous aliases. Room persists source aliases so a previously resolved source can reopen without the API. Bytes live in `filesDir/documents`, with UUID filenames and metadata in Room; fully validated bytes are written and synced before a transaction changes the metadata pointer. An application-scoped repository serializes publication and recent-history operations, not network waits or refresh decoding: replacement bytes are decoded once outside the lock, with validation failures applied only after checking that the response is still current. A refresh cannot replace a newer published version or revive cleared history. Obsolete/unpublished files are cleaned on initialization. This preserves the previous document on download, validation or transaction failure. (#5)
 
-**D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid, decoded-nonempty 200 replaces bytes; 304 retains bytes and advances freshness. HTTP requests use identity encoding and reject bodies shorter or longer than a declared Content-Length. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages (including pages after leading comments), malformed encoding and binary controls. A filename fallback never discards explicit provider MIME. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; relative navigation, listings, reading position and images remain later items. (#5)
+**D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid, decoded-nonempty 200 replaces bytes; 304 retains bytes and advances freshness. HTTP requests use identity encoding and reject bodies shorter or longer than a declared Content-Length. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages (including pages after leading comments), malformed encoding and binary controls. A filename fallback never discards explicit provider MIME. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; local relative navigation and images remain later items (GitHub links and folder listings: D-010). (#5)
 
 The source screen hosts `MarkdownReader` without a toolbar or header (#7, D-009);
 source controls, full error details and recent history remain in a scrollable Sources
@@ -128,8 +128,8 @@ Longer or mixed-case generic paths still work through URL entry, Share or
 Markdown MIME; broader legacy VIEW matching needs follow-up rather than
 capturing every web URL. External-handler visibility queries include wildcard
 hosts so host-specific app-link handlers are eligible.
-Relative links and local/unsafe schemes are not launched from
-untrusted Markdown; unsupported targets and missing handlers are reported
+Local/unsafe schemes are not launched from untrusted Markdown, and
+relative links are resolved only as D-010 defines; unsupported targets and missing handlers are reported
 without discarding the displayed copy. A new opening retains the displayed
 document until replacement succeeds, and cancelled operations cannot report
 late failures into newer openings. Source URL fragments remain separate
@@ -289,6 +289,59 @@ system only when System is selected. Source details and recents management
 remain in the existing Sources sheet; normal reading has no persistent source
 notice, while loading/error/permission attention stays discoverable. (#7)
 
+**D-010 GitHub link resolution and folder listings** — Pure `:core`
+`core.github` resolves every link of the displayed document against its
+identity into exactly one of: same-document anchor, in-app URL, external URL, or
+an unresolvable reason that is shown (never silently dropped).
+- GitHub documents and folders resolve like GitHub's renderer within the same
+  repository and ref: relative to the document's folder (a folder listing,
+  including its embedded README, resolves relative to the folder itself),
+  root-relative `/x` from the repository root, `.`/`..` segments, query
+  dropped, fragment kept raw. Each segment is percent-decoded once as strict
+  UTF-8 (raw spaces and non-ASCII accepted); malformed escapes, encoded dot
+  segments or separators, control characters, backslashes and `..` above the
+  repository root are unresolvable. `.md`/`.markdown` targets open in-app as
+  blob URLs, targets ending in `/`, `.`/`..` or without an extension are folder
+  candidates (tree URLs), other files open externally as github.com blob pages.
+  In-app URLs carry the ref as one encoded segment (`feature%2Fx`), so they
+  re-resolve to the same identity; external URLs keep GitHub's unencoded form.
+- Absolute HTTP(S) links: GitHub tree URLs and repository roots (two path
+  segments, excluding reserved github.com pages such as `features` or `orgs`)
+  open in-app as folders; Markdown paths open in-app (D-007); other pages,
+  including non-Markdown GitHub blobs, open externally. `//host` links are
+  HTTPS. Credentials and other schemes (`javascript:`, `file:`, `content:`,
+  `mailto:` …) are unresolvable. Web documents resolve relative links with
+  RFC 3986 against their URL; local documents do not resolve relative links yet.
+- Folder identity is `github-tree:<owner>/<repo>/<encoded ref>/<encoded path>`
+  (empty path at the root; owner/repository lowercased, ref/path case kept),
+  alongside #5's `github:` document identity. Like D-006, a folder needs exactly
+  one ref/path split confirmed by the contents API (each split is one
+  unauthenticated request that also returns the listing); a repository root
+  uses its default branch, and its root URL becomes an alias. When the only
+  match is a file, it is opened externally instead (a one-shot request in
+  `SourcesState.externalLink`), with no navigation change. Ambiguous or missing
+  splits are errors.
+- The listing is generated Markdown: title, repository/ref/path line, `../`
+  for subfolders, folders first then files (case-insensitive name order), a
+  notice for omitted entries, a notice when GitHub's 1,000-entry contents limit
+  may have truncated it, then a rule and the first Markdown README
+  (`README.md` preferred) fetched from raw GitHub, or a notice when it is not
+  valid Markdown text, fails to download or would exceed 10 MiB. Entry names are
+  untrusted: empty, `.`/`..`, `/`-containing, control-character, duplicate or
+  path-mismatched entries are omitted, and every ASCII punctuation character in
+  displayed text is backslash-escaped. All listing links are absolute github.com
+  URLs built from validated names; the listing has no images.
+- Folders are stored like documents (no Room change): the generated bytes are
+  published with the listing response's ETag, so offline reopen, recents and the
+  failed-refresh-keeps-copy rule (D-006/D-007) apply unchanged. `downloadUrl`
+  is the raw directory base ending in `/`, so the README's relative resources
+  resolve where it lives; refresh instead requests the contents API derived
+  from the identity, with `If-None-Match`.
+- HTTP 403/429 from the GitHub API report a request-limit message (60 per hour
+  unauthenticated) and keep saved copies. Each GitHub link that is not saved
+  costs API requests for its ref/path verification; reducing that is follow-up
+  work. (#8)
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.
@@ -309,7 +362,10 @@ notice, while loading/error/permission attention stays discoverable. (#7)
   document and the closed state is persisted. Every navigation action is
   persisted before display; scroll checkpoints lose at most 400 ms.
 - Room migrations are explicit and the schema is exported; no destructive fallback.
+- Every reader link resolves to an anchor, in-app URL, external URL or a shown
+  reason; relative GitHub links never leave their repository and ref.
+- Generated folder listings contain only escaped names and absolute github.com
+  links built from validated names.
 
 <!-- Filled by later items. Planned areas, from REQUIREMENTS.md agreed refinements: -->
-<!-- TODO(#8): GitHub URL/link resolution and folder listings. -->
 <!-- TODO(#9): offline images. -->

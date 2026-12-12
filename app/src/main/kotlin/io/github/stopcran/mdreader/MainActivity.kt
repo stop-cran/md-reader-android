@@ -29,8 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stopcran.mdreader.sources.SourcesScreen
 import io.github.stopcran.mdreader.sources.SourcesViewModel
 import androidx.compose.runtime.getValue
-import io.github.stopcran.mdreader.core.DocumentSources
-import java.net.URISyntaxException
+import io.github.stopcran.mdreader.core.github.LinkTarget
 
 class MainActivity : ComponentActivity() {
     private val sources by lazy { ViewModelProvider(this)[SourcesViewModel::class.java] }
@@ -54,6 +53,12 @@ class MainActivity : ComponentActivity() {
             val settings by readerSettings.settings.collectAsStateWithLifecycle()
             val settingsError by readerSettings.error.collectAsStateWithLifecycle()
             val state by sources.state.collectAsStateWithLifecycle()
+            LaunchedEffect(state.externalLink) {
+                state.externalLink?.let { link ->
+                    sources.externalLinkShown()
+                    openExternal(link)
+                }
+            }
             LaunchedEffect(settingsError) {
                 settingsError?.let { sources.report(it); readerSettings.errorShown() }
             }
@@ -113,20 +118,21 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    /** Routes a link of the displayed document as resolved by `:core` (D-010); unresolvable links are reported. */
     private fun openLink(target: String) {
+        when (val link = sources.resolveLink(target)) {
+            is LinkTarget.Anchor -> sources.followAnchor(link.fragment)
+            is LinkTarget.Internal -> sources.follow(link.url)
+            is LinkTarget.External -> openExternal(link.url)
+            is LinkTarget.Unresolvable ->
+                sources.report(IllegalArgumentException(getString(R.string.link_unresolvable, link.reason)))
+        }
+    }
+
+    private fun openExternal(url: String) {
         try {
-            if (target.startsWith("#")) {
-                sources.followAnchor(target.substring(1))
-            } else if (DocumentSources.isMarkdownLink(target)) {
-                sources.follow(target)
-            } else {
-                startActivity(externalLinkIntent(this, target))
-            }
+            startActivity(externalLinkIntent(this, url))
         } catch (failure: ActivityNotFoundException) {
-            sources.report(failure)
-        } catch (failure: IllegalArgumentException) {
-            sources.report(failure)
-        } catch (failure: URISyntaxException) {
             sources.report(failure)
         } catch (failure: SecurityException) {
             sources.report(failure)
