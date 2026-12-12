@@ -86,7 +86,8 @@ test initially parsed it in 662 ms on the development host. The debug-only
 reproducible emulator checks. The initial shared-host run measured 53.45% jank
 (174 frames) under RAM pressure: **smooth-scrolling acceptance is not established
 by that run**, and Pixel 9/physical-device performance remains unverified.
-An unpressured 1 MB smooth-scrolling measurement is deferred to #20 (owner decision).
+An unpressured 1 MB smooth-scrolling measurement remains pending; whether to
+defer it to #20 awaits an owner decision.
 
 ## Invariants
 
