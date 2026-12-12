@@ -29,4 +29,4 @@ Feedback log for `.github/copilot-instructions.md`, `.github/instructions/`, `.g
 - Later effect (2026-12-12, base `fac29bb`). Observed:
   - #12 authoring session: both repository skills appear in the available-skills list with project locations; `pr-workflow` loaded from the worktree, including the #12 edit; all five review profiles are exposed as task-tool agent types; all four path-scoped instruction mappings are listed in context.
   - Independent review session for PR #13: both repository skills loaded from the merged baseline, and the `instructions-review` profile ran.
-  - Not verified: Desktop customization-screen listings, the other four review profiles running, and whether Desktop applies a scoped instruction body automatically on a matching path (only mappings were seen; bodies were read manually). The last item stays open; its tracking issue is pending.
+  - Not verified: Desktop customization-screen listings, the other four review profiles running, and whether Desktop applies a scoped instruction body automatically on a matching path (only mappings were seen; bodies were read manually). The last item stays OPEN, tracked by #15.
