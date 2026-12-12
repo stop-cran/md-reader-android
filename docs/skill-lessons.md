@@ -96,7 +96,7 @@ the only evidence.
   - 2026-12-12, #23 triage: the [#5 author reflection][ref-5-author] reports reuse of an authorized AVD after a fresh AVD timed out at a debugging prompt. That is not evidence of a losing-launch race or raw `unauthorized` handling; the latter remains unverified and is tracked in [#25][issue-25].
   - 2026-12-12, #23 guidance edit (`pr-workflow` step 5): PR #18 and PR #24 reviewer sessions used step 5 with the stop-cran comment-only route; neither reported a loading or fetch failure beyond L-010. Desktop customization listings and scoped-body application (#15) remain unverified.
   - 2026-12-12, #25: #5's fresh Play Store AVD was blocked on adb authorization, not a slow boot; see L-034 and L-040. The new checks use mocked adb/process operations only. No emulator was launched, so #16's remaining live verification and nits are unchanged.
-  - 2026-12-12, #15 (scoped-body application): in a fresh Desktop 1.7.0 worktree session at `9176276`, the model-visible context listed the four `applyTo` mappings but none of the four instruction bodies, both at start and after `view` reads of `core\…\DocumentPolicy.kt` (`core/**`, `**/*.kt`), `.github\copilot-instructions.md` and `app\build.gradle.kts`. No scoped instruction file was read explicitly during the probe. Not tested: edit-triggered injection, other tools or sessions, host-internal prompts; one session does not establish platform-wide behavior ([result][issue-15-result]). Classification: defective false promise in `copilot-instructions.md` ("load automatically"). Owner decision: accepted the explicit-read fallback, keeping bodies scoped ([decision][issue-15-owner]). Outcome: applied on the #15 branch as an always-loaded explicit-read rule (pending reviews and merge). Later effect: unknown until a later session is observed reading the applicable file before matching work.
+  - 2026-12-12, #15: a fresh Desktop session saw the `applyTo` mappings but no scoped instruction bodies, before or after matching-path reads; edit triggers and platform-wide behavior are unverified. Recorded and handled in L-041.
 
 ### L-002 Coordinator reflection and separate guidance track (2026-12-12)
 - Skill/file: `coordinator`, `pr-workflow`, maintenance instructions and review contract.
@@ -491,6 +491,16 @@ the only evidence.
 - Outcome: not applied (pending) — proposed in the #25 branch (`.github/skills/android-emulator/owned-emulator.ps1`, `SKILL.md` and `owned-emulator.Tests.ps1`); publication awaits independent reviews, owner approval and merge. No auth setting, key or AVD userdata changed.
 - Later effect (later_effect): unknown; mock regression evidence is not a subsequent real authorization/setup run or #16 live verification.
 
+### L-041 Scoped instruction bodies were not injected on matching reads (2026-12-12)
+- Skill/file: `.github/copilot-instructions.md` (claimed that topic rules "load automatically") and the four `.github/instructions/*.instructions.md`.
+- Observed: in a fresh Desktop 1.7.0 worktree session at `9176276`, the model-visible context listed the four `applyTo` mappings but none of the four bodies, both at session start and after `view` reads of `core\…\DocumentPolicy.kt` (`core/**`, `**/*.kt`), `.github\copilot-instructions.md` and `app\build.gradle.kts`. No scoped instruction file was read explicitly during the probe. The host context also carried its own note to read the listed instruction files "before making any changes to the code"; that note is host-supplied, names code changes only, and was not in this repository's guidance. Review A's session context contained the same host note. Review B's session context listed the four mappings without bodies, and its `instructions-review` subagent reported seeing neither mappings nor bodies.
+- Expected: guidance states only what the runtime does; agents read the applicable scoped rules before matching work.
+- Proposed: classification — defective false promise. Replace the claim with one always-loaded explicit-read rule that covers editing and reviewing matching files and does not duplicate the bodies.
+- Evidence: [experiment result][issue-15-result], including its limits: read triggers only; edit-triggered injection, other tools, sessions, Desktop versions and host-internal prompts not tested; one session does not establish platform-wide behavior. Reviewer corroboration: [Review A][issue-15-review-a], [Review B][issue-15-review-b].
+- Owner decision: accepted — keep the four bodies scoped instead of duplicating them in always-loaded context; by stop-cran via the coordinator's Desktop `ask_user` form, recorded at [decision][issue-15-owner]. The result comment the owner decided on reported the host note. Review-profile subagents applying scoped rules (Review B finding 3) is not decided: deferred, single observation; `docs/review-agents.md` already names the Gradle rule for reviewer sessions.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted in `.github/copilot-instructions.md` on the #15 branch.
+- Later effect (later_effect): unknown. For edits, a later explicit read cannot be attributed to this rule rather than the host note. A distinguishing signal is a review session reading the scoped file before reviewing a matching diff, which the host note does not request.
+
 [batch]: https://github.com/stop-cran/md-reader-android/issues/23
 [ref-19]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7648523981
 [ref-24-review]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7650888040
@@ -505,10 +515,12 @@ the only evidence.
 [pr24-first-delta]: https://github.com/stop-cran/md-reader-android/pull/24#pullrequestreview-6312375658
 [pr24-second-delta]: https://github.com/stop-cran/md-reader-android/pull/24#pullrequestreview-6312596799
 [pr24-final]: https://github.com/stop-cran/md-reader-android/pull/24#pullrequestreview-6312635079
+[issue-15-result]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655104939
+[issue-15-owner]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655192594
+[issue-15-review-a]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655249471
+[issue-15-review-b]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655252539
 [issue-19-order]: https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7647803681
 [issue-20-owner]: https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 [issue-21]: https://github.com/stop-cran/md-reader-android/issues/21
-[issue-15-result]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655104939
-[issue-15-owner]: https://github.com/stop-cran/md-reader-android/issues/15#issuecomment-7655192594
 [issue-25]: https://github.com/stop-cran/md-reader-android/issues/25
 [issue-26]: https://github.com/stop-cran/md-reader-android/issues/26
