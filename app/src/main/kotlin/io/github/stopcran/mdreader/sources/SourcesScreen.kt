@@ -76,6 +76,7 @@ internal fun SourcesScreen(
                     sourceIdentity = document.source.identity,
                     onLink = { _, target -> onLink(target) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
+                    initialFragment = document.source.fragment,
                 )
             }
             Row {

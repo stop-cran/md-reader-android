@@ -38,7 +38,7 @@ class DocumentRepository(
             val dao = database.documents()
             if (dao.document(resolved.identity) != null) {
                 dao.alias(SourceAlias(resolved.sourceUrl, resolved.identity))
-                requireNotNull(cached(resolved.sourceUrl))
+                requireNotNull(cached(url))
             } else {
                 publish(resolved, response, clock())
             }

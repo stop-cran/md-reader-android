@@ -75,7 +75,8 @@ remove recent-history entries, not saved documents. Documents are limited to
 
 Documents use the standalone Markdown reader. Absolute HTTP(S) links ending in
 `.md`/`.markdown` open another document; other web links open externally.
-Relative links and fragment navigation remain later roadmap items.
+Initial URL fragments open the matching heading; relative links and in-document
+navigation remain later roadmap items.
 
 **Folder** requests optional persistent provider access for future relative
 links. If the provider declines permission, MD Reader reports it; an imported

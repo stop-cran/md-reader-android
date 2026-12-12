@@ -45,7 +45,7 @@ object DocumentSources {
 
     fun resolve(value: String, resolver: GitHubRefResolver): DocumentSource {
         val uri = checkedUri(value)
-        val fragment = uri.fragment
+        val fragment = uri.rawFragment
         val original = alias(value)
         val kind = classify(value)
         require(kind != SourceKind.GITHUB_TREE) { "GitHub folders will be supported in a later update" }
@@ -99,7 +99,7 @@ object DocumentSources {
             (canonical.rawQuery?.let { "?$it" } ?: "")
     }
 
-    fun fragment(value: String): String? = checkedUri(value).fragment
+    fun fragment(value: String): String? = checkedUri(value).rawFragment
 
     fun isMarkdownLink(value: String): Boolean {
         require(URI(value.trim()).scheme?.lowercase() in listOf("http", "https")) {

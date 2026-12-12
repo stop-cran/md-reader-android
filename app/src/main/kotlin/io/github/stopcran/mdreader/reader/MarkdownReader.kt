@@ -23,12 +23,15 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +54,7 @@ import kotlinx.coroutines.withContext
 /**
  * Standalone rendering boundary. [sourceIdentity] is opaque; callers own document loading and routing.
  * [onLink] receives the original Markdown target, not a resolved or opened URL.
+ * [initialFragment] is the raw URL fragment without '#'; it is decoded once and applied only initially.
  */
 @Composable
 fun MarkdownReader(
@@ -60,8 +64,10 @@ fun MarkdownReader(
     modifier: Modifier = Modifier,
     justifyParagraphs: Boolean = true,
     listState: LazyListState = rememberSaveable(sourceIdentity, saver = LazyListState.Saver) { LazyListState() },
+    initialFragment: String? = null,
 ) {
     val parser = remember { MarkdownParser() }
+    var initialTargetApplied by rememberSaveable(sourceIdentity, initialFragment) { mutableStateOf(false) }
     val parsed by key(markdown, sourceIdentity) {
         produceState<ParseState>(ParseState.Loading) {
             value = withContext(Dispatchers.Default) {
@@ -73,6 +79,13 @@ fun MarkdownReader(
                 } catch (failure: IllegalStateException) {
                     Log.e("MarkdownReader", "Markdown source mapping failed", failure)
                     ParseState.Failed
+                }
+                LaunchedEffect(parsed, sourceIdentity, initialFragment) {
+                    val state = parsed
+                    if (state is ParseState.Ready && initialFragment != null && !initialTargetApplied) {
+                        state.document.blockForAnchor(initialFragment)?.let { listState.scrollToItem(it) }
+                        initialTargetApplied = true
+                    }
                 }
             }
         }

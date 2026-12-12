@@ -40,6 +40,12 @@ heading's empty slug is unreachable by anchor. Keys are deterministic
 for unchanged source, not edit-stable IDs. These are the shared mapping boundary
 for #6/#7, not persisted reading state.
 
+The defaulted reader `initialFragment` parameter (#5) uses this same anchor
+contract: raw fragment without `#`, percent-decoded once, exact slug matching,
+and no match for empty or malformed input. It does not strip `user-content-`
+prefixes. The already-parsed heading map supplies the initial index without
+another parse.
+
 Dependencies are BSD-2-Clause (commonmark and extensions) and MIT (transitive
 autolink-java); notices ship in `assets/markdown-licenses.txt`. A pre-final R8
 measurement was 1,190,129 bytes for the unsigned reader APK versus 774,171 bytes
@@ -67,7 +73,7 @@ platform justification, so tests assert the applied `TextAlign` and the visual
 justification is checked on the emulator. (#4)
 
 `MarkdownReader(markdown, sourceIdentity, onLink, modifier, justifyParagraphs,
-listState)` is standalone and has no #5 repository/storage types. It parses
+listState, initialFragment)` is standalone and has no #5 repository/storage types. It parses
 off the main thread, shows loading/failure states, and discards prior parsed
 content when input/identity changes. Its callback forwards the opaque source
 identity and original target; it never resolves or launches a URL.
@@ -99,10 +105,12 @@ The source screen hosts `MarkdownReader` in bounded remaining space, separate
 from the recent-history list, and passes the stable document identity so refresh
 does not create a new reader identity. Absolute HTTP(S) `.md`/`.markdown` links
 return to source loading; other web targets use an external browsable intent.
-Relative links, fragments and local/unsafe schemes are not launched from
+Relative links and local/unsafe schemes are not launched from
 untrusted Markdown; unsupported targets and missing handlers are reported
 without discarding the displayed copy. Source URL fragments remain separate
-initial-target metadata; anchor navigation belongs to the later navigation item.
+initial-target metadata, percent-decoded once by the reader. The initial heading
+target is applied once per identity/target, not again on refresh. In-document
+navigation and history remain later items.
 
 ## Invariants
 

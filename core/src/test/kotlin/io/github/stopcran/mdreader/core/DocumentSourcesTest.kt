@@ -2,10 +2,12 @@ package io.github.stopcran.mdreader.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.github.stopcran.mdreader.core.markdown.MarkdownParser
 
 class DocumentSourcesTest {
     private val resolver = GitHubRefResolver { owner, repo, tail ->
@@ -42,6 +44,11 @@ class DocumentSourcesTest {
         ))
         assertEquals("http://example.com:8080/a.md", DocumentSources.alias("http://example.com:8080/a.md#x"))
         assertEquals("a+b", DocumentSources.fragment("https://example.com/a.md#a+b"))
+        assertEquals("%2561", DocumentSources.fragment("https://example.com/a.md#%2561"))
+        assertEquals("%2561", DocumentSources.resolve("https://example.com/a.md#%2561", resolver).fragment)
+        val parsed = MarkdownParser().parse("# a")
+        assertNull(parsed.blockForAnchor(requireNotNull(DocumentSources.fragment("https://example.com/a.md#%2561"))))
+        assertEquals(0, parsed.blockForAnchor(requireNotNull(DocumentSources.fragment("https://example.com/a.md#%61"))))
         assertEquals("https://example.com/a.md", DocumentSources.alias("HTTPS://Example.com:443/dir/../%61.md"))
         assertEquals(DocumentSources.alias("https://example.com/文.md"),
             DocumentSources.alias("https://example.com/%e6%96%87.md"))
