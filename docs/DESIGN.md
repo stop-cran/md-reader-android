@@ -108,7 +108,8 @@ The source screen hosts `MarkdownReader` below a bounded compact header; source
 controls, full error details and recent history move to a scrollable Sources
 sheet while reading, so they cannot exhaust a short or large-font viewport.
 Operation status is pinned above the scrollable source/history list; the
-reader's attention notice opens full details. The dated offline notice wraps
+reader's attention notice, a 48 dp touch target placed before the date, opens
+full details and stays fully visible. The dated offline notice wraps
 inside the bounded scrollable header rather than being ellipsized. The sheet
 requires a loaded document and resets on a successful new opening, not refresh.
 It passes the stable document identity so refresh

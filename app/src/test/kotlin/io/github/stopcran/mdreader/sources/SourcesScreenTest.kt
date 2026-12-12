@@ -129,6 +129,22 @@ class SourcesScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun `attention notice stays fully visible beside a wrapped offline date at double font scale`() {
+        val source = DocumentSource("web:portrait-error", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val state = SourcesState(document = OpenDocument(source, "# Visible", 0L, true), error = "Refresh failed")
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        val visible = rule.onNodeWithText("Open Sources for operation details.").fetchSemanticsNode().boundsInRoot
+        val visibleDp = visible.height / rule.density.density
+        assertTrue("Visible attention height: ${visibleDp}dp", visibleDp >= 48f)
+    }
+
+    @Test
     fun `opening status stays visible after scrolling recent documents`() {
         val recents = (1..40).map {
             DocumentRecord("web:$it", "https://example.com/$it.md", "https://example.com/$it.md",

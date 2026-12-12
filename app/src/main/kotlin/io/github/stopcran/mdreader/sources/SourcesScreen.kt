@@ -2,6 +2,7 @@ package io.github.stopcran.mdreader.sources
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -134,15 +136,18 @@ private fun ReaderHeader(state: SourcesState, onSources: () -> Unit) {
             TextButton(onClick = onSources) { Text(stringResource(R.string.sources)) }
             if (state.loading) CircularProgressIndicator()
         }
+        // Attention precedes the wrapping date so the details entry stays inside the bounded header.
+        if (state.error != null || state.permissionWarning) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onSources),
+                contentAlignment = Alignment.CenterStart) {
+                Text(stringResource(R.string.source_attention), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         state.document?.takeIf { it.stored }?.let {
             Text(stringResource(R.string.offline_copy,
                 DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.fetchedAt))),
                 style = MaterialTheme.typography.bodySmall)
-        }
-        if (state.error != null || state.permissionWarning) {
-            Text(stringResource(R.string.source_attention), color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.clickable(role = Role.Button, onClick = onSources),
-                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
