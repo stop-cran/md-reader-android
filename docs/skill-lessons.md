@@ -7,14 +7,55 @@ Feedback log for `.github/copilot-instructions.md`, `.github/instructions/`, `.g
 ```
 ### L-NNN <short title> (YYYY-MM-DD)
 - Skill/file: which skill, instruction or agent file.
-- Observed: what happened (session/PR/issue link).
+- Observed: what happened (session/PR/issue link); distinguish actual use, read-only inspection and unverified inference.
 - Expected: what should have happened.
 - Proposed: concrete change to that file.
 - Evidence: logs, diff, review finding.
-- Owner decision: accepted | rejected | modified — by stop-cran, link.
+- Owner decision: pending | accepted | modified | deferred | rejected — reason, by stop-cran, durable anchor; do not infer consent from a coordinator relay.
 - Outcome: applied (PR/commit where to confirm) | not applied (pending | deferred to #N | rejected) — reason.
-- Later effect: did later uses improve? (fill in later)
+- Later effect (later_effect): at the next relevant edit/review, record recurrence or improvement with evidence, or unknown and why.
 ```
+
+## Triage and follow-up
+
+This policy is grounded in #19. Any session may still log a misfit from its own
+task in its own PR, per the repository Lessons rule. Post-merge reflection is
+read-only: the reflecting child reports evidence and the coordinator records every
+substantive finding not already logged, using the entry format above. Before a
+guidance PR carries an entry into this file, preserve its report on the
+originating issue with a link to this destination and a pending/deferred state.
+Do not lose reports when archiving sessions or use transient session files as
+the only evidence.
+
+- Classify the discrepancy before proposing a rule: instruction not followed,
+  defective tool/false promise, unmet requirement despite compliance, missing
+  recurring guidance, obstructive/unused rule, changed dependency, or transient
+  environment/single-input fact. Correct compliance or the tool where needed;
+  propose removing obstructive rules. A transient failure stays a project note.
+- Defer small, inconclusive or single-use suggestions unless strong reasoning or
+  risk warrants action. Prefer a second independent real use before generalizing.
+  This is repository policy, not an upstream fixed two-case requirement or proof
+  of causation. Reading the same text twice is not two real uses.
+- Do not defer enforcing safety, identity, correctness or other hard boundaries
+  to wait for recurrence. Strongly evidenced bugs likewise need no second case.
+  Fix product defects on their own track; a pending guidance change is not a
+  product merge prerequisite or permission to ignore an existing boundary.
+- Accumulate deferred findings; create a separate guidance issue/PR when the
+  evidence justifies a batch. Guidance PRs, reflections and their reviews never
+  block an otherwise-ready product PR. Substantive changes, as defined in the
+  [two-review contract](review-agents.md#substantive-guidance-changes), require
+  the owner's explicit approval and that contract. The
+  coordinator may record wording-only fixes, as defined there, without new
+  substantive owner approval.
+- Record the owner's decision and reason independently from outcome: approval
+  does not mean applied; a deferred proposal is not rejected; an applied change
+  needs an anchor where it can be confirmed. If approval came through a Desktop
+  form, record that context honestly on the issue; never invent a GitHub approval.
+- At the next edit/review of the affected guidance, find its earlier entries,
+  including pending/deferred ones. Append a dated sub-bullet to each earlier
+  entry's Later effect with the new use and recurrence/effect and an anchor, or
+  "unknown" with the missing evidence. Do not rewrite an old observation or
+  treat approval/merge as evidence of improvement.
 
 ## Entries
 
@@ -48,3 +89,14 @@ Feedback log for `.github/copilot-instructions.md`, `.github/instructions/`, `.g
     Later evidence includes Android system-service restarts during host memory
     pressure; boot ownership is not a guarantee of emulator performance.
     Non-blocking helper nits in #16 were left unchanged.
+  - 2026-12-12, #19 inspection: read-only; no helper or loading checks were run by #19. The #4 live verification above is that use; #19 adds no new evidence.
+
+### L-002 Coordinator reflection and separate guidance track (2026-12-12)
+- Skill/file: `coordinator`, `pr-workflow`, maintenance instructions and review contract.
+- Observed: read-only inspection for #19 found only a one-paragraph coordinator route and no task-specific reflection template. L-001 already separates observed loading from unverified behavior; this is precedent for evidence labeling, not proof the new workflow improves delivery.
+- Expected: preserve completed-task evidence before archival without making product PRs wait for guidance work.
+- Proposed: an on-demand coordinator skill, contextual read-only reflection, explicit triage/follow-up and independent substantive-guidance reviews.
+- Evidence: #19 scope/acceptance; owner publication-order and installed-skill dependency decision recorded in https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7647803681; original route at commit `846644bf01946a5bc2af6ff3ce085c7d6d3d473f`, `.github/skills/pr-workflow/SKILL.md`, section 7. Filled-prompt trial (not a live child response or run) against real #3 / PR #17 events: https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7647866083. Desktop tool names and parameters in the coordinator skill were checked against exposed schemas on 2026-12-12 by the #19 author and round-1 Review A; Review B checked names only; none were executed. The `base_branch` default and owner-only repository-trust decisions come from those tool contracts; "no machine-wide parallelism limit without evidence" is author inference, not an observed failure. These are inspection/requirements evidence, not an observed reflection run.
+- Owner decision: accepted — content of reviewed snapshot `b37cabcf6151f2ab094977348eab0434576d1b00` approved for publication by stop-cran in a Desktop form, recorded at https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648327393 (not a GitHub review; merge not authorized there). The later rebase onto #4 only renumbers the design entry and orders L-001 sub-bullets; it awaits owner confirmation. Scope/plan approval: https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648130078; 7647803681 records publication order and the package dependency.
+- Outcome: not applied (pending) until the reviewed/approved guidance PR merges; proposed files in this branch are not evidence of deployment.
+- Later effect (later_effect): unknown; no subsequent use of the new route yet.

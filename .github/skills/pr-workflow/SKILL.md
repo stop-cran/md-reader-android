@@ -39,9 +39,12 @@ Steps run in PowerShell on Windows. `<N>` is the issue number, `<PR>` the PR num
 
 ## 5. Independent review (separate nested session)
 
+For substantive guidance changes, use the additional
+[two-review contract](../../../docs/review-agents.md#substantive-guidance-changes).
+
 The author session never reviews its own PR. The coordinator (or author) starts a nested session whose prompt names the PR, the issue and the facets from the routing table in `docs/review-agents.md`. That reviewer session runs as the default agent and:
 
-1. Refreshes the base, then checks out the PR head: `git fetch origin main` followed by a separate `git fetch origin pull/<PR>/head`, then `git switch --detach FETCH_HEAD`; stop if either fetch fails. Keep the fetches separate so `FETCH_HEAD` is the PR head (#12). Records `git rev-parse HEAD` as the reviewed SHA.
+1. Refreshes the base, then checks out the PR head: `git fetch origin main` followed by a separate `git fetch origin pull/<PR>/head`, then `git switch --detach FETCH_HEAD`; stop if either fetch fails. Keep the fetches separate so `FETCH_HEAD` is the PR head (#12). Records `git rev-parse HEAD` as the reviewed SHA. For a required pre-publication review (no PR yet), fetch `origin <branch>` instead of the PR ref, `git switch --detach <full SHA>` and stop if `FETCH_HEAD` differs from it; use `issue-<N>` in the patch name and return the report for recording on the issue instead of step 4's PR post.
 2. Writes the patch outside the repo: `git diff origin/main...HEAD > $env:TEMP\pr-<PR>.patch`.
 3. Invokes each selected profile in `.github/agents/` as a subagent with the handoff from `docs/review-agents.md` (patch path, head SHA, acceptance criteria, PR validation notes).
 4. Consolidates the reports, adds `Reviewed: <sha>`, and posts with `gh pr review <PR> -R stop-cran/md-reader-android --comment --body-file <file>` (as stop-cran).
@@ -51,10 +54,12 @@ The author adjudicates every finding on the PR (fixed / deferred to new issue / 
 ## 6. Merge and clean up
 
 - Merge only when the gates in `.github/copilot-instructions.md` hold: `gh pr merge <PR> -R stop-cran/md-reader-android --squash`. Do not pass `--delete-branch`: the repo deletes head branches on merge, and the local checkout of `main` fails inside a worktree.
+- Before archival, the coordinator collects the task-specific read-only reflection and preserves findings using [coordinator](../coordinator/SKILL.md). (#19)
 - The coordinator archives the finished nested session (this removes its worktree). Only manually created worktrees are removed with `git worktree remove <path>`, run from outside them.
 - Shut down any emulator this session started.
 - Before ending any session, report uncommitted, unpushed, unreviewed or unmerged work explicitly.
 
 ## 7. Coordinator sessions
 
-For multi-item work (e.g. a roadmap stage), one coordinator session creates one nested session per issue, respecting the dependencies in the roadmap, runs independent items in parallel, arranges reviews and merges, archives finished sessions and keeps the roadmap checklist current.
+Use [coordinator](../coordinator/SKILL.md) for multi-item orchestration,
+child plan checks, resource coordination and post-merge reflection. (#19)

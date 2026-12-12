@@ -26,6 +26,7 @@ CI checks: **Build**, **Core (SDK-free)**. Install/emulator and release details:
 4. Merge to `main` when the gates pass. Always aim to merge; before ending a session, explicitly flag any uncommitted, unpushed, unreviewed or unmerged work.
 
 Commands and details: `.github/skills/pr-workflow/SKILL.md`.
+Multi-item coordination and post-merge reflection: `.github/skills/coordinator/SKILL.md` (#19).
 
 ## Merge gates
 

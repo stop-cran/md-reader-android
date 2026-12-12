@@ -1,0 +1,84 @@
+---
+name: coordinator
+description: Use when coordinating MD Reader roadmap or work-item sessions, checking child plans, arranging independent reviews, or collecting post-merge reflections before archival. Not needed for a child implementing one product issue.
+---
+
+# Coordinate work items
+
+Deliver issue-scoped changes through independent sessions, then preserve what
+their real use teaches us. The handoff names each issue/PR, its exact revision,
+review and approval state, remaining work and durable lesson records. (#19)
+
+## Boundaries
+
+- Guidance work follows the separate track, triage and owner-decision rules in
+  the [lesson policy](../../../docs/skill-lessons.md#triage-and-follow-up). A
+  child's report proposes changes; it does not authorize them.
+- Coordinate only sessions you own. Never edit another session's checkout,
+  change shared machine settings or take over its emulator. Stop and surface
+  unavailable capabilities or owner decisions rather than claiming completion.
+
+## Default route
+
+This is a default, not an exhaustive list of permitted actions. Stay within the
+boundaries when deviating and report what changed and why.
+
+1. **Map the work.** Read the issue and parent roadmap; check existing PRs,
+   branches and assignments using [pr-workflow](../pr-workflow/SKILL.md).
+   Respect explicit issue dependencies; independent items can run in parallel.
+   Keep operational todos in the session, not a second roadmap in the repo.
+2. **Start one child per issue.** Use Desktop `create_session` with a dedicated
+   worktree and a standalone kickoff: the user's relevant request, issue and
+   acceptance, confirmed decisions, dependencies, exclusions and expected
+   handoff. Distinguish suggestions from requirements. Leave `base_branch`
+   unset for current main unless an explicit dependency needs a stacked branch.
+   The child checks ownership and claims the issue before editing.
+3. **Check plans and blockers.** Read the child's current `get_session` result
+   before acting on its pending plan or question. Check scope, dependencies,
+   acceptance coverage, validation and shared resources. Use the exact pending
+   request ID with `respond_to_session_plan_v2`; approval must fit your delegated
+   authority. Answer via `answer_session_input` only from confirmed requirements;
+   otherwise use `relay_session_input` for a coordinated child's agent question.
+   Repository trust and external-service dialogs remain the owner's decisions.
+4. **Coordinate resources.** Before scheduling heavy builds or an emulator,
+   inspect active sessions with `get_sessions_status` and agree which child owns
+   the resource. Do not prescribe a machine-wide parallelism limit without
+   evidence and owner approval. Delegate emulator launch, validation and shutdown
+   to its owning child using [android-emulator](../android-emulator/SKILL.md);
+   an AVD name, port or existing process is not proof of ownership.
+5. **Arrange review and landing.** Follow `pr-workflow` for identity, signed
+   commits, validation, PR publication and merge gates. Use the
+   [review contract](../../../docs/review-agents.md) for facets and independent
+   reviewer sessions; do not make the author its own reviewer. The author
+   adjudicates findings on the PR and obtains re-review when required.
+   Respect issue-specific publication/approval restrictions (including pre-PR
+   review of a signed snapshot); retain reports on the issue and link them on
+   the eventual PR. If main changes, reconcile before landing and identify the
+   new revision and any required re-review. Merge only within the owner's
+   delegation; an explicit no-merge instruction overrides the default.
+6. **Reflect after merge, before archival.** Read the completed task's actual
+   issue, PR, validation and review events. Fill in the
+   [reflection template](reflection-template.md), then send it to the still-live
+   child with `send_session_message`. Request a read-only report, not guidance
+   edits. Do not send the same generic questionnaire without task context.
+   Preserve substantive responses as described below before archiving. If the
+   child is unavailable, or goes idle after the reflection turn without a report,
+   record that gap on its issue, leave its effects unknown and proceed to
+   archival.
+7. **Close honestly.** Verify merge, resource shutdown and no uncommitted,
+   unpushed or ongoing work before `archive_session` on an eligible child.
+   Preserve an unmerged PR/session or unresolved work and state the blocker.
+   Update the parent roadmap only from confirmed merged or explicitly deferred
+   results, then report issue/PR links, full SHA and unresolved decisions.
+
+## Guidance track
+
+The coordinator, not the reflecting child, triages and records findings under
+the [lesson policy](../../../docs/skill-lessons.md#triage-and-follow-up). Post
+each substantive report on the completed task's issue before archival. Batch
+lesson entries into their own guidance issue/worktree/PR rather than amending a
+merged product branch, linking those issue comments.
+
+Authoring improvements uses the installed methodology dependency named in the
+[maintenance instructions](../../instructions/ai-customization.instructions.md),
+including its handling when absent.

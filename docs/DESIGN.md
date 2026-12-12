@@ -89,6 +89,8 @@ by that run**, and Pixel 9/physical-device performance remains unverified.
 An unpressured 1 MB smooth-scrolling measurement is deferred to #20 (owner decision:
 https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062).
 
+**D-005 Practice-grounded guidance track** — Guidance improvements come from real-use evidence (in-task lessons, reviews and task-specific post-merge reflection) and run on a track separate from product delivery. Why: preserve real-use evidence without delaying product PRs or growing always-loaded context. Rules live in one place each: [lesson policy](skill-lessons.md#triage-and-follow-up), [review contract](review-agents.md#substantive-guidance-changes), [coordinator skill](../.github/skills/coordinator/SKILL.md). (#19)
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.
