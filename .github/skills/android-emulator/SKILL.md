@@ -108,8 +108,9 @@ turns into `device` continues the boot. Failure stops only this launch's
 recorded processes, so the helper never leaves a window open for approval.
 Owner-assisted setup is a separate, coordinated step outside the helper: the
 owner launches that AVD in a visible window, verifies the displayed host-key
-fingerprint, ticks **Always allow from this computer**, taps **Allow** and
-closes the emulator. Then retry the helper with that now-authorized userdata.
+fingerprint against the host's `adbkey.pub` (normally `$HOME\.android\adbkey.pub`),
+ticks **Always allow from this computer**, taps **Allow** and closes the emulator.
+Then retry the helper with that now-authorized userdata.
 Missing/offline transports still use the bounded boot wait.
 Run the mock-only regression suite without launching an emulator. The tests use
 Pester 3 syntax (`Should Be`), so pin that version (verified with PowerShell 7
@@ -134,8 +135,8 @@ $s = $emu.Serial
 ```
 
 - Owned means all of: the `emulator.exe` this session started (PID and start time) is alive; only it or its recorded `qemu-system-*` child (PID and creation time; created after the launcher started) listens on the serial's console and adb ports; and the first trimmed `emu avd name` line matches the AVD. A parent PID match alone is never trusted: Windows keeps stale parent PIDs and reuses PIDs.
-- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified, before the boot wait. It sends no adb command to the serial before the ports are owned, then checks the transport, waits for a successful `sys.boot_completed` result of exactly `1` and checks the name. On any error or interruption it stops only the recorded processes.
-- Parallel sessions can race for the same port or AVD. Expected but not yet observed (#12): the losing launch exits (AVD lock or busy port). Either way it never owns the ports, so `Start-OwnedEmulator` stops only its own recorded processes and throws without touching the serial. Retry with an AVD that is not running; the retry picks a newly checked free port.
+- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified. It checks port ownership before boot polling and rechecks it before each targeted `sys.boot_completed` probe. Boot requires a successful result of exactly `1` and a final ownership/name check. On error or Ctrl+C, cleanup targets only the identified launch processes, even if Ctrl+C arrives before the first save. A hard kill of the shell skips cleanup; use the record if one was written and report any unproven listeners.
+- Startup inventory reads AVD names and rejects an already-running AVD without launching or stopping anything. If parallel sessions pass inventory at the same time, a loser that cannot acquire its ports stops only its own identified processes without probing or stopping the winning serial. A simultaneous AVD-lock or port race is not yet live-verified (#16).
 - Before app commands in a new shell, `Test-OwnedEmulator $emu` must return `True`; otherwise stop and start again.
 - `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; the helper passes both flags.
 
@@ -173,6 +174,7 @@ Stop-OwnedEmulator $emu   # `emu kill` only after ownership verifies; otherwise 
 ```
 
 If the launcher has exited, `Stop-OwnedEmulator` still stops a surviving qemu through its recorded identity and warns. Listeners it cannot prove are owned are reported, never killed; report them to the owner instead of killing by name or serial.
+The helper rechecks port ownership after the AVD-name check, immediately before asking adb for a graceful stop. These are separate operations, not an atomic guarantee.
 
 Cleanup check, also after a failed start (#32). The helper lookups suppress errors, so their empty output is not proof; every query here stops on error, and a recorded PID reused by another process counts as remaining, not as yours:
 
