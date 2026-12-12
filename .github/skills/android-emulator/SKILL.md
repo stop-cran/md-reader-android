@@ -23,20 +23,25 @@ This route is the default: deviate only within the ownership rules below, report
 
 Before every start, including a restart:
 
-- Confirm you hold the emulator window your coordinator assigned (see
-  [coordinator](../coordinator/SKILL.md) step 4). Without one in coordinated
-  work, ask; do not wait silently or launch anyway.
+- In coordinated work, confirm you hold the emulator window your coordinator
+  assigned (see [coordinator](../coordinator/SKILL.md) step 4); without one,
+  ask, do not wait silently or launch anyway.
 - Record available host memory (`Get-CimInstance Win32_OperatingSystem`,
   `FreePhysicalMemory` in KiB), running emulators (`Get-RunningEmulators`,
-  after dot-sourcing the helper below) and active builds you know of. No fixed
-  free-memory threshold is established here: if conditions look constrained,
-  report them and agree the next step with the coordinator; a threshold is an
-  owner decision for the run.
-- In coordinated work, tell the coordinator the AVD before each start; after it
-  starts, the serial and launcher/qemu PIDs (`$emu.Serial`, `$emu.Pid`,
-  `$emu.ChildPid`), or, if it failed, the error and the launch-record PIDs the
-  helper stopped; after each stop, whether `adb devices` still lists the
-  serial. Never stop a process you did not start to free memory. (#32)
+  after dot-sourcing the helper below) and active builds you know of. This is a
+  partial inventory, not proof the host is idle. No fixed free-memory threshold
+  is established here: if conditions look constrained, report them and pause
+  for the coordinator, or the owner when working alone; a threshold is an owner
+  decision for the run.
+- Report the AVD before each start (to the coordinator, or in your session when
+  working alone). After a start, report this attempt's serial and PIDs
+  (`$emu.Serial`, `$emu.Pid`, `$emu.ChildPid`; say which are unset). If the
+  start failed, report the error, whether a launch record existed, its PIDs if
+  any, and any helper cleanup warning. After each stop, report that the
+  recorded PIDs have exited (`Get-Process -Id`) and `adb devices` no longer
+  lists the serial, or what is still running or unknown; a vanished serial
+  alone does not prove cleanup. Never stop or touch a process or listener you
+  did not start or cannot prove is yours. (#32)
 
 ## Start
 

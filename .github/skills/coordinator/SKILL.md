@@ -42,8 +42,11 @@ boundaries when deviating and report what changed and why.
    Repository trust and external-service dialogs remain the owner's decisions.
 4. **Coordinate resources.** Before scheduling heavy builds or an emulator,
    inspect active sessions with `get_sessions_status` and agree which child owns
-   the resource. Name the owning child and its window (which emulator or heavy
-   build it may run, until it reports the stop) in that child's session. Do not
+   the resource, and name it in that child's session. For an emulator, also
+   name its window: it ends when the child reports the stop, or a failed start
+   with its cleanup status, and a restart needs it reconfirmed. A child running
+   a heavy build reports when the build finishes or fails. Visible adb devices
+   and known builds are a partial inventory, not proof the host is idle. Do not
    prescribe a machine-wide parallelism limit or memory threshold without
    evidence and owner approval. Delegate emulator launch, validation and shutdown
    to its owning child using [android-emulator](../android-emulator/SKILL.md);
@@ -74,13 +77,15 @@ boundaries when deviating and report what changed and why.
    archival.
 7. **Close honestly.** Verify merge, resource shutdown and no uncommitted,
    unpushed or ongoing work before `archive_session` on an eligible child.
-   You can archive only sessions you created or coordinate: reviewer sessions
-   are archived by whoever started them once their reports are recorded
-   ([pr-workflow](../pr-workflow/SKILL.md) step 6); then archive the child.
+   You can archive only sessions you created or coordinate; reviewer sessions
+   follow the ownership and eligibility rule in
+   [pr-workflow](../pr-workflow/SKILL.md) step 6; then archive the child.
    Preserve an unmerged PR/session or unresolved work and state the blocker.
    Link follow-up issues on the completed issue. If the merge applied or
-   superseded a lesson entry still marked pending, record that Outcome and
-   later_effect correction on the guidance track. Update the parent roadmap
+   superseded a lesson entry still marked pending, correct its Outcome to the
+   merged commit or recorded disposition on the guidance track; change
+   `later_effect` only as the lesson format requires (a dated later use, or an
+   explicit unknown). Update the parent roadmap
    only from confirmed merged or explicitly deferred results, then report
    issue/PR links, full SHA and unresolved decisions. (#32)
 
