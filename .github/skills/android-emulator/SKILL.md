@@ -34,22 +34,24 @@ Before every start, including a restart:
   threshold is established here: if conditions look constrained, report them
   and pause for the coordinator, or the owner when working alone; a threshold
   is an owner decision for the run.
-- Use a new `-RecordPath` for each attempt and keep earlier records until their
-  cleanup is confirmed, so a record is never mistaken for another attempt's.
+- Use a new, collision-resistant `-RecordPath` for each attempt (a GUID name,
+  as in the Start example) and keep earlier records until their cleanup is
+  confirmed, so a record is never mistaken for another attempt's.
 - Report the AVD before each start (to the coordinator, or in your session when
   working alone). After a start, report this attempt's serial and PIDs
   (`$emu.Serial`, `$emu.Pid`, `$emu.ChildPid`; say which are unset). If the
-  start failed, report the error, whether this attempt's record file exists
-  (none means it failed before launch), its PIDs if any, and any helper cleanup
-  warning.
-- Cleanup is confirmed only when, for this attempt's record,
-  `Get-OwnedEmulatorProcess` and `Get-OwnedEmulatorChild` return nothing (they
-  match PID, image and start time), `Get-EmulatorPortListeners` returns no
-  listener on either recorded port, and `Get-AdbTransportState` returns
-  `missing` for the serial. Otherwise report what remains or could not be
-  checked as unresolved and keep the record; a vanished serial alone proves
-  nothing. Never stop, reuse, reconfigure or otherwise change a process,
-  listener or emulator you cannot prove is yours. (#32)
+  start failed, report the error, whether this attempt's record exists, its
+  PIDs if any, and any helper cleanup warning. Nothing launched only when the
+  helper threw `AVD … is already running` (it checks that before launching).
+  Any other failure without a readable record may have launched a process:
+  cleanup is unknown.
+- After a stop or failed start, run the [cleanup check](#stop) on this
+  attempt's record. Cleanup is confirmed only when every query in it succeeds
+  and it reports no processes, no listeners and transport `missing`. Otherwise
+  report what remains or could not be checked as unresolved and keep the
+  record; a vanished serial alone proves nothing. Never stop, reuse,
+  reconfigure or otherwise change a process, listener or emulator you cannot
+  prove is yours. (#32)
 
 ## Start
 
@@ -121,7 +123,7 @@ Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of t
 . .\.github\skills\android-emulator\owned-emulator.ps1   # dot-source again in every new shell
 & "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -list-avds
 Get-RunningEmulators                           # serials and AVDs already running: never launch one of these
-$rec = "<session files dir>\emulator-$(Get-Date -Format yyyyMMdd-HHmmss).json"   # this session's own files dir, new per attempt
+$rec = "<session files dir>\emulator-$([guid]::NewGuid()).json"   # this session's own files dir, new per attempt
 $emu = Start-OwnedEmulator -Avd '<AvdName>' -RecordPath $rec   # throws if the AVD is running or ownership is not proven
 $s = $emu.Serial
 # in later shells, or after an interrupted start: $emu = Get-Content $rec -Raw | ConvertFrom-Json
@@ -164,13 +166,23 @@ adb -s $s shell am start -a android.intent.action.SEND -t text/plain --es androi
 
 ```powershell
 Stop-OwnedEmulator $emu   # `emu kill` only after ownership verifies; otherwise stops only the recorded launcher/qemu pair
-adb devices               # confirm $s is gone
 ```
 
 If the launcher has exited, `Stop-OwnedEmulator` still stops a surviving qemu through its recorded identity and warns. Listeners it cannot prove are owned are reported, never killed; report them to the owner instead of killing by name or serial.
 
+Cleanup check, also after a failed start (#32). The helper lookups suppress errors, so their empty output is not proof; every query here stops on error, and a recorded PID reused by another process counts as remaining, not as yours:
+
 ```powershell
-Remove-Item $rec          # after the stop succeeded
+$e = Get-Content $rec -Raw | ConvertFrom-Json
+$procs = @(Get-CimInstance Win32_Process -ErrorAction Stop |
+    Where-Object { $_.ProcessId -in @($e.Pid, $e.ChildPid) -or ($_.ParentProcessId -eq $e.Pid -and $_.Name -like 'qemu-system-*') })
+$listeners = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -in $e.Port, ($e.Port + 1))
+$transport = Get-AdbTransportState $e.Serial   # throws if adb fails
+"processes: $($procs.Count); listeners: $($listeners.Count); transport: $transport"   # confirmed only for 0; 0; missing
+```
+
+```powershell
+Remove-Item $rec          # only after the cleanup check confirmed 0; 0; missing
 ```
 
 ## Release APK to the owner's phone (MTP)

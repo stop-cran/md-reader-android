@@ -79,12 +79,10 @@ boundaries when deviating and report what changed and why.
    archival.
 7. **Close honestly.** Verify merge, resource shutdown and no uncommitted,
    unpushed or ongoing work before `archive_session` on an eligible child.
-   You can archive only sessions you created or coordinate. Apply the
-   eligibility checks in [pr-workflow](../pr-workflow/SKILL.md) step 6 to
-   reviewer sessions (archived by whoever started them) and to the child.
-   Archive the child only after its reflection (step 6) is recorded, or a
-   verified reason it could not be obtained is; an idle status alone does not
-   show the reflection turn ran.
+   Archive reviewer sessions and the child under the ownership and eligibility
+   rule in [pr-workflow](../pr-workflow/SKILL.md) step 6, and the child only
+   after its step 6 reflection or the recorded gap; an idle status alone does
+   not show the reflection turn ran.
    Preserve an unmerged PR/session or unresolved work and state the blocker.
    Link follow-up issues on the completed issue. If the merge applied or
    superseded a lesson entry still marked pending, correct its Outcome to the

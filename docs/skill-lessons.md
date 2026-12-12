@@ -199,7 +199,7 @@ the only evidence.
 - Owner decision: pending — no recorded owner choice on a preflight or a threshold; [#23][batch].
 - Outcome: not applied (pending) — shared resource contention recurred; only one boot failure is documented.
 - Later effect (later_effect): unknown; no proposed preflight used.
-  - 2026-12-12, #32: shared-resource contention recurred: #6 restarted an emulator without telling the coordinator, and #7's acceptance waited for memory ([#32 body][issue-32]). A per-run preflight without a threshold is proposed in L-042; effect unknown.
+  - 2026-12-12, #32: two separate observations. #6 restarted an emulator without telling the coordinator; its timing and reason are not established, so it is not evidence of memory pressure ([#6 reflection][ref-6-reflection]). [PR #31][pr31] records a memory-constrained launch decision for #7. A per-run preflight without a threshold is proposed in L-042; effect unknown.
 
 ### L-012 Measure scrolling without conflating host and reader costs (2026-12-12)
 - Skill/file: `android-emulator`, optional performance recipe.
@@ -393,7 +393,7 @@ the only evidence.
 - Owner decision: pending — no recorded owner decision on a general screenshot requirement; [#23][batch].
 - Outcome: not applied (deferred to #23) — one artifact-retention case; do not equate screenshots with device acceptance.
 - Later effect (later_effect): unknown; no later evidence-retention check.
-  - 2026-12-12, #32: no later evidence-retention case observed. A durable, SHA-scoped written-evidence rule with optional media is proposed in `pr-workflow` step 4 under #32; effect unknown.
+  - 2026-12-12, #32: no later evidence-retention case observed. #32 proposes a narrower disposition than this entry's screenshot proposal: durable, SHA-scoped written evidence on the PR or issue, with media optional (`pr-workflow` step 4). Decision pending with #32's final approval; not applied; effect unknown.
 
 ### L-031 A package-manager shadow is not API 30+ visibility evidence (2026-12-12)
 - Skill/file: `content-safety-review`, external-handler validation.
@@ -512,7 +512,7 @@ the only evidence.
 - Expected: the coordinator knows which child holds an emulator window, sees each start and stop with the owned serial and PIDs, and does not reallocate the AVD or ports while cleanup is unresolved.
 - Proposed: per-run preflight (assigned window; memory, emulator and build inventory as partial evidence; no fixed threshold); a new record path per attempt; start and failed-start reports; cleanup confirmed by the helper's identity, port and transport checks before the window ends; heavy builds report finish or failure.
 - Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 3 and [delta][issue-32-review-a-delta] items 2-4; [#32 Review B][issue-32-review-b] items 2-3 and [delta][issue-32-review-b-delta] items 2-3.
-- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot. No memory threshold was approved.
+- Owner decision: pending — adoption of this wording awaits stop-cran's approval of the final reviewed #32 snapshot. Scope context only: the owner agreed to pursue #32 in the coordinator conversation ("Ok, agree, please proceed!"), as relayed in the [#32 body][issue-32] "Owner decision" section; that is not a decision comment on this proposal. No memory threshold was approved.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
 - Later effect (later_effect): unknown; no emulator run has used the new handoff.
 
@@ -522,7 +522,7 @@ the only evidence.
 - Expected: publication follows the current issue order and owner decisions, and publishes exactly the reviewed remote head on the recorded base.
 - Proposed: immediately before `gh pr create`, re-read the issue and comments; check that `origin` is the target repo, the remote head SHA (`git ls-remote --exit-code`) equals the reviewed SHA, and fetched `origin/main` equals the recorded base; stop on any failed or disagreeing read; publish with `--head`. The coordinator points the child at superseding comments.
 - Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 1 and [delta][issue-32-review-a-delta] item 5; [#32 Review B][issue-32-review-b] item 4 and [delta][issue-32-review-b-delta] item 5; L-022, L-025.
-- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot.
+- Owner decision: pending — adoption of this wording awaits stop-cran's approval of the final reviewed #32 snapshot. Scope context only: the owner agreed to pursue #32 in the coordinator conversation ("Ok, agree, please proceed!"), as relayed in the [#32 body][issue-32] "Owner decision" section; that is not a decision comment on this proposal.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
 - Later effect (later_effect): unknown; no publication has used the new preflight.
 
@@ -532,7 +532,7 @@ the only evidence.
 - Expected: each session is archived by its creator or coordinator, only when finished and eligible, after its reports and the child's reflection are durably recorded.
 - Proposed: one eligibility rule in `pr-workflow` step 6 for any session; reviewer sessions archived by whoever started them once no delta review is expected; the coordinator archives the child only after its reflection is recorded or a verified reason it could not be obtained is.
 - Evidence: [#32 Review A][issue-32-review-a] item 4 and [delta][issue-32-review-a-delta] item 7; [#32 Review B][issue-32-review-b] item 5.
-- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot.
+- Owner decision: pending — adoption of this wording awaits stop-cran's approval of the final reviewed #32 snapshot. Scope context only: the owner agreed to pursue #32 in the coordinator conversation ("Ok, agree, please proceed!"), as relayed in the [#32 body][issue-32] "Owner decision" section; that is not a decision comment on this proposal.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
 - Later effect (later_effect): unknown; no archival has used the revised rule.
 
@@ -542,7 +542,7 @@ the only evidence.
 - Expected: record the failure precisely, separate infrastructure from code findings, and keep the PR blocked until required checks pass on the head being merged.
 - Proposed: record run, failing step and observed error; classify as infrastructure, code or unknown; re-run only with evidence it can help and either case-specific owner approval or an owner-approved policy for that check, recorded as an observation. No retry or parallelism policy.
 - Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 6 and [delta][issue-32-review-a-delta] item 6; [#32 Review B][issue-32-review-b] item 6 and [delta][issue-32-review-b-delta] item 4.
-- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot. The issue excludes retries without evidence or owner approval.
+- Owner decision: pending — adoption of this wording awaits stop-cran's approval of the final reviewed #32 snapshot. Scope context only: the owner agreed to pursue #32 in the coordinator conversation ("Ok, agree, please proceed!"), as relayed in the [#32 body][issue-32] "Owner decision" section; that is not a decision comment on this proposal. The issue excludes retries without evidence or owner approval.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
 - Later effect (later_effect): unknown; no CI failure has been handled under the new wording.
 
@@ -552,7 +552,7 @@ the only evidence.
 - Expected: after a merge, the lesson log reflects the applied or superseded outcome, and follow-up issues are linked.
 - Proposed: at closeout, link follow-up issues, correct a pending Outcome to the merged commit or recorded disposition, and change `later_effect` only with a dated later use or an explicit unknown.
 - Evidence: [#32 body][issue-32]; [#32 Review A][issue-32-review-a] item 5.
-- Owner decision: accepted (scope) — stop-cran approved pursuing #32 in the coordinator conversation ("Ok, agree, please proceed!"), recorded in the [#32 body][issue-32] "Owner decision" section rather than as a stop-cran GitHub comment. The exact wording still needs owner approval of the final reviewed snapshot.
+- Owner decision: pending — adoption of this wording awaits stop-cran's approval of the final reviewed #32 snapshot. Scope context only: the owner agreed to pursue #32 in the coordinator conversation ("Ok, agree, please proceed!"), as relayed in the [#32 body][issue-32] "Owner decision" section; that is not a decision comment on this proposal.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch. L-040's own correction stays with #30.
 - Later effect (later_effect): unknown; no closeout has used the new check.
 
@@ -591,3 +591,4 @@ the only evidence.
 [pr27-green]: https://github.com/stop-cran/md-reader-android/pull/27#pullrequestreview-6312992377
 [ref-6-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7653174797
 [ref-25-reflection]: https://github.com/stop-cran/md-reader-android/issues/25#issuecomment-7655014939
+[pr31]: https://github.com/stop-cran/md-reader-android/pull/31
