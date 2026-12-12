@@ -358,10 +358,65 @@ class SourcesViewModelTest {
     }
 
     @Test
+    fun `a failed opening that replaces an anchor push after its write keeps the displayed stack durable`() {
+        val writer = HeldWriter()
+        try {
+            val model = model(repository(HttpTransport { url, _ ->
+                if (url.endsWith("b.md")) throw IOException("B unavailable") else result("# A\n\n## Part")
+            }), writer.dispatcher)
+            model.open("https://example.com/a.md")
+            idle(model)
+            val root = model.state.value.session.visits.map { it.id }
+            writer.hold()
+            model.followAnchor("part")
+            writer.awaitQueued(1)
+            writer.release()
+            // The push's stack write lands; its display step is still queued on the paused main looper.
+            writer.awaitDrained()
+            assertEquals(2, ReadingStateStore(database).session().visits.size)
+            model.open("https://example.com/b.md")
+            idle(model)
+            assertEquals(root, model.state.value.session.visits.map { it.id })
+            assertEquals(root, ReadingStateStore(database).session().visits.map { it.id })
+        } finally {
+            writer.shutdown()
+        }
+    }
+
+    @Test
+    fun `Back to an earlier visit of the same document is quiet and a second Back does not cancel it`() {
+        val writer = HeldWriter()
+        try {
+            val model = model(repository(HttpTransport { _, _ -> result("# A\n\n## Part") }), writer.dispatcher)
+            model.open("https://example.com/a.md")
+            idle(model)
+            val root = model.state.value.session.current!!
+            model.followAnchor("part")
+            idle(model)
+            model.report(IOException("Refresh failed"))
+            writer.hold()
+            model.back()
+            writer.awaitQueued(1)
+            assertFalse(model.state.value.loading)
+            assertEquals("Refresh failed", model.state.value.error)
+            model.back()
+            writer.release()
+            idle(model)
+            assertEquals(listOf(root.id), model.state.value.session.visits.map { it.id })
+            assertEquals(listOf(root.id), ReadingStateStore(database).session().visits.map { it.id })
+            assertEquals("# A\n\n## Part", model.state.value.document?.text)
+            assertEquals("Refresh failed", model.state.value.error)
+            assertFalse(model.state.value.loading)
+        } finally {
+            writer.shutdown()
+        }
+    }
+
+    @Test
     fun `Back on the home screen changes nothing`() {
         val model = model(repository(HttpTransport { _, _ -> result("# A") }))
         model.report(IOException("Earlier failure"))
-        model.back()
+        assertFalse("Back on the home screen is left to the system", model.back())
         assertFalse(model.state.value.loading)
         assertEquals("Earlier failure", model.state.value.error)
         idle(model)
@@ -387,6 +442,15 @@ class SourcesViewModelTest {
         }
 
         fun awaitQueued(count: Int) = pumpUntil { executor.queue.size >= count }
+
+        /** Waits, without running main-looper work, until every queued write has finished. */
+        fun awaitDrained() {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (executor.queue.isNotEmpty() || executor.activeCount > 0) {
+                check(System.nanoTime() < deadline) { "Writer did not drain" }
+                Thread.sleep(5)
+            }
+        }
 
         fun release() = release.countDown()
 

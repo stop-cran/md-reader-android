@@ -116,16 +116,20 @@ class SourcesViewModel internal constructor(
 
     /**
      * Back: cancels a pending load or anchor push, else restores the previous visit, else closes the document.
-     * A pending close is not cancelled by a repeated Back, and Back on the home screen does nothing (a predictive
-     * gesture that started while a start-up restore was loading can still deliver it).
+     * A pending close or same-document return is not cancelled by a repeated Back. Returns false on the home
+     * screen, where Back is left to the system (a predictive gesture that started while a start-up restore was
+     * loading can still deliver it).
      */
-    fun back() {
+    fun back(): Boolean {
         val active = opening?.isActive == true
         when {
-            active && pending == Pending.CLOSE -> Unit
+            active && (pending == Pending.CLOSE || pending == Pending.RETURN) -> Unit
             mutableState.value.loading || (active && pending == Pending.ANCHOR) -> cancelPending()
             mutableState.value.document != null -> popVisit()
+            // Home: not handled, so the caller lets the system handle Back (#6).
+            else -> return false
         }
+        return true
     }
 
     private fun cancelPending() {
@@ -144,13 +148,13 @@ class SourcesViewModel internal constructor(
         val session = mutableState.value.session.back()
         val target = session.current ?: return close()
         val displayed = mutableState.value.document
+        if (displayed?.source?.identity == target.identity) {
+            // Same document: nothing to load, so no progress indicator and a repeated Back keeps the pop.
+            startOpening(Pending.RETURN) { token -> show(session, displayed, token) }
+            return
+        }
         startOpening { token ->
-            val document = if (displayed?.source?.identity == target.identity) {
-                displayed
-            } else {
-                withContext(Dispatchers.IO) { reopen(target.url) }
-            }
-            show(session, document, token)
+            show(session, withContext(Dispatchers.IO) { reopen(target.url) }, token)
             updateRecents()
         }
     }
@@ -323,7 +327,9 @@ class SourcesViewModel internal constructor(
      * in-place navigations ([Pending.ANCHOR], [Pending.CLOSE]) keep the displayed document's state untouched.
      */
     private fun startOpening(kind: Pending = Pending.LOAD, block: suspend (String) -> Unit) {
-        opening?.cancel()
+        // A replaced navigation may already have written its stack; the displayed one stays authoritative until
+        // this one commits its own (ordered after it on the writer).
+        if (opening?.isActive == true) cancelPending()
         pending = kind
         val token = UUID.randomUUID().toString()
         if (kind == Pending.LOAD || kind == Pending.RESTORE) {
@@ -373,7 +379,7 @@ class SourcesViewModel internal constructor(
         )
     }
 
-    private enum class Pending { LOAD, RESTORE, ANCHOR, CLOSE }
+    private enum class Pending { LOAD, RESTORE, ANCHOR, RETURN, CLOSE }
 
     private companion object {
         const val CHECKPOINT_MS = 400L

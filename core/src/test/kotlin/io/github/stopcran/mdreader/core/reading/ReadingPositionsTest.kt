@@ -131,6 +131,14 @@ class ReadingPositionsTest {
     }
 
     @Test
+    fun `equal numbers of added and removed copies resolve by the saved ordinal, not copy identity`() {
+        val original = "Same.\n\nX.\n\nSame.\n\nY.\n\nSame."
+        // The first copy is removed and a new one appended: the anchor (copy 1) is now copy 0.
+        val edited = "X.\n\nSame.\n\nY.\n\nSame.\n\nZ.\n\nSame."
+        assertEquals(1, resolvedCopy(original, edited, 1))
+    }
+
+    @Test
     fun `anchor block gone after refresh falls back to the source-line percentage`() {
         val position = requireNotNull(ReadingPositions.capture(document, text, 1, 0f))
         val edited = text.replace("First paragraph\nspans two lines.", "Rewritten\nparagraph.")

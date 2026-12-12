@@ -1,7 +1,10 @@
 package io.github.stopcran.mdreader.sources
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -52,7 +55,7 @@ class SourcesScreenTest {
         var dispatcher: OnBackPressedDispatcher? = null
         rule.setContent {
             dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = { backs++ }) }
+            MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = { backs++; true }) }
         }
         rule.runOnIdle {
             assertTrue(dispatcher!!.hasEnabledCallbacks())
@@ -69,13 +72,52 @@ class SourcesScreenTest {
         var dispatcher: OnBackPressedDispatcher? = null
         rule.setContent {
             dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            MdReaderTheme { SourcesScreen(SourcesState(loading = true), {}, {}, {}, {}, {}, {}, onBack = { backs++ }) }
+            MdReaderTheme {
+                SourcesScreen(SourcesState(loading = true), {}, {}, {}, {}, {}, {}, onBack = { backs++; true })
+            }
         }
         rule.runOnIdle {
             assertTrue(dispatcher!!.hasEnabledCallbacks())
             dispatcher!!.onBackPressed()
             assertEquals(1, backs)
         }
+    }
+
+    @Test
+    fun `predictive Back that ends on the home screen is forwarded, not swallowed`() {
+        var state by mutableStateOf(SourcesState(loading = true))
+        var dispatcher: OnBackPressedDispatcher? = null
+        var forwarded = 0
+        var handled = 0
+        rule.setContent {
+            val owner = requireNotNull(LocalOnBackPressedDispatcherOwner.current)
+            dispatcher = owner.onBackPressedDispatcher
+            // Stands in for the system default, below the screen's handler.
+            DisposableEffect(owner) {
+                val below = object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() { forwarded++ }
+                }
+                owner.onBackPressedDispatcher.addCallback(below)
+                onDispose { below.remove() }
+            }
+            MdReaderTheme {
+                SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = {
+                    (state.document != null || state.loading).also { if (it) handled++ }
+                })
+            }
+        }
+        rule.runOnIdle {
+            dispatcher!!.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT))
+            // The start-up restore finishes on the home screen while the gesture is in progress.
+            state = SourcesState()
+        }
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        rule.runOnIdle {
+            assertEquals(0, handled)
+            assertEquals(1, forwarded)
+        }
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        rule.runOnIdle { assertEquals(2, forwarded) }
     }
 
     @Test

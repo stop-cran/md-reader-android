@@ -10,8 +10,9 @@ import kotlin.math.floor
  * (UTF-16, original input) and line; [blockFraction] is how far (0..1) that block's rendered height is scrolled
  * past the top. [documentFraction] is the source-line fraction shared with the slider and go-to mapping.
  * Fingerprints are [String.hashCode] values, used only to detect changed content, never as identity.
- * [duplicateOrdinal] is the anchor's index among the [duplicateCount] blocks sharing its fingerprint, so a changed
- * document with the same number of copies maps back to the same copy.
+ * [duplicateOrdinal] is the anchor's index among the [duplicateCount] blocks sharing its fingerprint. A changed
+ * document with the same number of copies maps to the same ordinal; that is the same copy unless copies were both
+ * added and removed in equal numbers, which cannot be told apart and still resolves by ordinal.
  */
 data class ReadingPosition(
     val sourceOffset: Int,
@@ -70,8 +71,9 @@ object ReadingPositions {
     /**
      * Maps [position] onto [document]/[text]. Unchanged text maps by source offset exactly. Changed text with the
      * same number of same-text blocks maps to the copy with the saved [ReadingPosition.duplicateOrdinal], whatever
-     * was edited around it. If copies were added or removed, the copy nearest the projected source line is chosen
-     * (ambiguous: it may be a different copy). Without a same-text block the source-line percentage is used.
+     * non-duplicate text was edited around it; if copies were added and removed in equal numbers, that ordinal may
+     * name a different copy. If the count changed, the copy nearest the projected source line is chosen (it may be
+     * a different copy). Without a same-text block the source-line percentage is used.
      * Returns null only for documents without blocks.
      */
     fun resolve(document: MarkdownDocument, text: String, position: ReadingPosition): InitialTarget? {

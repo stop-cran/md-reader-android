@@ -1,6 +1,9 @@
 package io.github.stopcran.mdreader.sources
 
-import androidx.activity.compose.BackHandler
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,10 +31,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.stopcran.mdreader.R
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
 import io.github.stopcran.mdreader.core.reading.ReadingPosition
@@ -49,6 +56,35 @@ import java.text.DateFormat
 import java.util.Date
 
 private const val SOURCE_SHEET_HEIGHT = 0.85f
+
+/**
+ * Like `BackHandler`, but Back that [onBack] does not handle is forwarded to the next handler (normally the
+ * system) instead of being swallowed. A predictive gesture started while [enabled] is still delivered here after
+ * it turns false, e.g. when a start-up restore ends on the home screen (#6).
+ */
+@Composable
+private fun ForwardingBackHandler(enabled: Boolean, onBack: () -> Boolean) {
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnBack by rememberUpdatedState(onBack)
+    val callback = remember(dispatcher) {
+        object : OnBackPressedCallback(enabled) {
+            override fun handleOnBackPressed() {
+                if (!currentOnBack()) {
+                    isEnabled = false
+                    // A nested dispatch is not delivered while this one runs; forward on the next main-loop turn,
+                    // unless a newly shown document re-enabled this handler meanwhile.
+                    Handler(Looper.getMainLooper()).post { if (!isEnabled) dispatcher?.onBackPressed() }
+                }
+            }
+        }
+    }
+    SideEffect { callback.isEnabled = enabled }
+    DisposableEffect(dispatcher, lifecycleOwner, callback) {
+        dispatcher?.addCallback(lifecycleOwner, callback)
+        onDispose { callback.remove() }
+    }
+}
 
 @Composable
 private fun SourceControls(
@@ -95,7 +131,7 @@ internal fun SourcesScreen(
     onLink: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
-    onBack: () -> Unit = {},
+    onBack: () -> Boolean = { false },
     onPosition: (visitId: String, position: ReadingPosition, settled: Boolean) -> Unit = { _, _, _ -> },
     onInitialTarget: (visitId: String, outcome: InitialTargetOutcome) -> Unit = { _, _ -> },
     onNoticeShown: () -> Unit = {},
@@ -105,7 +141,7 @@ internal fun SourcesScreen(
         mutableStateOf(false)
     }
     // Back restores the previous visit, closes the document at the root, or cancels a pending load (#6).
-    BackHandler(enabled = state.document != null || state.loading, onBack = onBack)
+    ForwardingBackHandler(enabled = state.document != null || state.loading, onBack = onBack)
     val snackbar = remember { SnackbarHostState() }
     val missingNotice = state.missingSection?.let { stringResource(R.string.section_missing, it) }
     LaunchedEffect(missingNotice) {

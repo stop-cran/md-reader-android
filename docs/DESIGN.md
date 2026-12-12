@@ -145,10 +145,13 @@ source text and of the whole text, and the anchor's duplicate ordinal among the
 blocks with the same fingerprint plus their count. `:core` `ReadingPositions` maps it back:
 unchanged text resolves by exact source offset (so duplicate blocks stay
 distinct). Changed text (refresh) with the same number of same-text blocks
-resolves to the copy with the saved ordinal, whatever was inserted, removed or
-edited around it (appends, prepends, length-changing edits before the anchor, or
-another copy landing on the saved offset). If same-text copies were added or
-removed, the case is ambiguous: the copy nearest the projected source line (the
+resolves to the copy with the saved ordinal. That is the copy that was read
+whenever only other text changed around it (appends, prepends, length-changing
+edits before the anchor, or another copy landing on the saved offset). If
+same-text copies were both added and removed in equal numbers, the count alone
+cannot tell which copy is which: the saved ordinal is still used, which can be a
+different copy (deterministic, not identity-preserving). If the count changed,
+the case is ambiguous: the copy nearest the projected source line (the
 saved source-line fraction applied to the new text) is chosen, which can be a
 different copy than the one read. With no same-text block left, the source-line
 percentage is used. The same source-line
@@ -171,12 +174,18 @@ visit's own position, never its original fragment; Back at the root closes the
 document once the closed state is persisted, so a restart shows the home screen.
 Back while a load or in-document link push is pending (including an initial load
 from home) cancels it instead of popping and re-persists the displayed stack; a
-cancelled start-up restore keeps the persisted stack. A pending root close is not
-cancelled by a repeated Back, so pressing Back twice to leave stays closed. Back on
-the home screen does nothing; it can still arrive there, because a predictive
-gesture started while a start-up restore was loading delivers Back after the
-handler is disabled. In-document link pushes and closes keep the displayed
-document's attention and permission notices and show no progress indicator. The stack is
+new navigation that replaces a pending one does the same before it starts, so a
+replaced push or close whose write already landed is overwritten. A cancelled or
+replaced start-up restore keeps the persisted stack. A pending root close, or a
+pending return to an earlier visit of the same document, is not cancelled by a
+repeated Back, so pressing Back twice to leave stays closed. Back
+that reaches the home screen (a predictive gesture started while a start-up
+restore was loading is still delivered after the handler is disabled) is not
+consumed: it is forwarded, on the next main-loop turn, to the next Back handler,
+normally the system default, so the gesture leaves the app as on any home screen.
+In-document link pushes, returns to an earlier visit of the same document and
+closes keep the displayed document's attention and permission notices and show
+no progress indicator. The stack is
 capped at 100 visits, dropping the oldest. App restart rebuilds the whole
 persisted stack (not a new root) with each visit's position.
 
@@ -217,8 +226,9 @@ document cannot report into a newer visit. New text for the same token
   tap follows its callback once, and long-press copies rather than follows.
 - Selection is block-local and begins on long-press, not quick double-tap.
 - Reading positions are source anchors with fractions, never pixels; changed text
-  keeps the same duplicate when the copy count is unchanged, else the copy nearest
-  the projected line, then falls back to the source-line percentage.
+  resolves to the saved duplicate ordinal when the copy count is unchanged (the
+  same copy unless copies were added and removed in equal numbers), else the copy
+  nearest the projected line, then falls back to the source-line percentage.
 - Each back-stack visit has its own position; Back at the root closes the
   document and the closed state is persisted. Every navigation action is
   persisted before display; scroll checkpoints lose at most 400 ms.
