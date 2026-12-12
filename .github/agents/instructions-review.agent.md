@@ -14,5 +14,6 @@ Check that:
 - Owner rules are preserved: stop-cran-only identity, issue → worktree → PR → independent nested review → merge, parallel-work safety, emulator shutdown, flagging unmerged work.
 - Changes cite the linked issue or a `docs/skill-lessons.md` entry, with the owner decision recorded there.
 - The routing table in `docs/review-agents.md` matches the profiles present.
+- For substantive guidance, cover all four facets in `docs/review-agents.md`: usage value/practice grounding, clarity/readability, methodology/lesson schema, executable accuracy/loading/context cost. Reading a route is not evidence that it ran; owner approval is not proof of later improvement. (#19)
 
 Follow the rules and report contract in `docs/review-agents.md`.
