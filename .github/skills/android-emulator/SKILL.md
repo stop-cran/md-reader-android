@@ -116,11 +116,12 @@ Run the mock-only regression suite without launching an emulator. The tests use
 Pester 3 syntax (`Should Be`), so pin that version (verified with PowerShell 7
 and Pester 3.4):
 `pwsh -NoProfile -Command "Import-Module Pester -MaximumVersion 3.99; Invoke-Pester .\.github\skills\android-emulator\owned-emulator.Tests.ps1 -EnableExit"`.
-This is not #16's live helper verification.
+Mocks are not live evidence.
 
 The #3 storage setup and screenshots used a manually launched, process/port-
-identified instance before integrating #13. Live helper verification remains
-tracked in #16; do not treat the storage evidence as a completed helper test.
+identified instance before integrating #13. The helper's live boot, losing
+launch and stop were verified in #16 (L-001); unauthorized-transport handling is
+still mock-only.
 
 Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of trusting a serial or AVD name:
 
@@ -136,7 +137,8 @@ $s = $emu.Serial
 
 - Owned means all of: the `emulator.exe` this session started (PID and start time) is alive; only it or its recorded `qemu-system-*` child (PID and creation time; created after the launcher started) listens on the serial's console and adb ports; and the first trimmed `emu avd name` line matches the AVD. A parent PID match alone is never trusted: Windows keeps stale parent PIDs and reuses PIDs.
 - `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified. It checks port ownership before boot polling and rechecks it before each targeted `sys.boot_completed` probe. Boot requires a successful result of exactly `1` and a final ownership/name check. On error or Ctrl+C, cleanup targets only the identified launch processes, even if Ctrl+C arrives before the first save. A hard kill of the shell skips cleanup; use the record if one was written and report any unproven listeners.
-- Startup inventory reads AVD names and rejects an already-running AVD without launching or stopping anything. If parallel sessions pass inventory at the same time, a loser that cannot acquire its ports stops only its own identified processes without probing or stopping the winning serial. A simultaneous AVD-lock or port race is not yet live-verified (#16).
+- Startup inventory reads AVD names and rejects an already-running AVD without launching or stopping anything. If parallel sessions pass inventory at the same time, the losing launch exits on the AVD lock (observed in #16: about 13 s, on the next free port) and `Start-OwnedEmulator` throws `emulator process exited`, stopping only its own recorded processes without sending adb to either serial. Retry with an AVD that is not running.
+- After `emu kill`, the emulator may briefly leave its own `emulator -kill <qemu PID> -sleep 20` watchdog processes; they exit by themselves. Do not kill them.
 - Before app commands in a new shell, `Test-OwnedEmulator $emu` must return `True`; otherwise stop and start again.
 - `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; the helper passes both flags.
 
