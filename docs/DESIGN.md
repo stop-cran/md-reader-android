@@ -10,14 +10,91 @@ Entry format: **D-NNN Title** — Decision. Why. Invariants it creates (testable
 
 **D-002 Android scaffold and build gates** — `:core` is Kotlin/JVM with a JDK 17 toolchain and no Android dependencies or imports; `:app` owns Android and Compose integration. `-PcoreOnly` excludes app configuration so core checks work with no SDK. The app targets/compiles SDK 36 with min SDK 26 and follows system light/dark using Material 3 and edge-to-edge safe insets. AGP built-in Kotlin avoids the legacy Android Kotlin plugin. Release shrinking is enabled, signing is optional and local-only, and build metadata records version and git SHA. CI runs separate SDK-free core and full Android build gates with pinned actions. These boundaries let subsequent roadmap items add independent domain and Android behavior without needing a device for core tests. (#3)
 
+**D-003 CommonMark parser and source mapping** — Use `commonmark-java` 0.33.0
+with the optional GFM tables, strikethrough, autolink and task-list extensions.
+The maintained upstream documents a dependency-free core, block/inline source
+spans and Android API 24+ support on a best-effort basis; its API compiles on our
+JDK 17/min SDK 26 baseline. JetBrains `markdown` was also considered: its GFM
+flavour and offset AST are suitable, but its documented LF normalization would
+require another original-source offset map for CRLF documents. Commonmark's
+original-input spans and explicit extension set are the simpler fit here.
+Neither HTML rendering nor the parser's default heading-anchor renderer is used.
+GitHub-style slugs come from visible heading text with locale-independent
+lowercasing, punctuation removal, Unicode letters/numbers/marks, spaces replaced
+by hyphens, and document-wide duplicate/suffix collision handling. (#4)
+
+Parser AST classes remain private to the implementation. `MarkdownDocument`
+exposes flattened renderable blocks, inline styles/link targets/image
+placeholders, heading-to-block indices and `SourceRange`. Lines are **one-based**;
+offsets are **UTF-16 indices in the unchanged input**, with an exclusive end.
+Ranges cover parser-reported spans, not a regenerated Markdown string.
+Quotes and lists retain depth/marker context while their leaf blocks are
+separate lazy items. `blockAtLine` maps blank lines to the preceding block,
+clamps to document bounds, and returns null for documents without renderable
+blocks; `blockForAnchor` returns the heading's block or null. Keys are deterministic
+for unchanged source, not edit-stable IDs. These are the shared mapping boundary
+for #6/#7, not persisted reading state.
+
+Dependencies are BSD-2-Clause (commonmark and extensions) and MIT (transitive
+autolink-java); notices ship in `assets/markdown-licenses.txt`. A pre-final R8
+measurement was 1,190,129 bytes for the unsigned reader APK versus 774,171 bytes
+for scaffold `846644b`: this is the **whole renderer plus parser** increment,
+not an isolated parser size. No comparative R8 build of JetBrains markdown was
+performed; final artifact size and validation belong in the PR evidence.
+Upstream references: [commonmark README](https://github.com/commonmark/commonmark-java),
+[JetBrains README](https://github.com/JetBrains/markdown).
+
+**D-004 Compose-native reader and interaction boundary** — Use a `LazyColumn`
+of source-mapped blocks, with independent selection containers. The owner
+confirmed block-local selection is sufficient for #4 during Desktop planning;
+cross-block selection is not promised. Compose's selectable text and a
+pointer handler observing the Initial pass meet this boundary without a WebView.
+Links consume their down/up and long-press actions, but never pre-threshold
+drag moves; ordinary text remains available to native selection and parent
+scrolling. Selection uses long-press only, with quick double-tap selection
+disabled locally. Long-press links copy the original target with a snackbar,
+and accessible per-link open/copy actions provide an alternative to touch.
+Native-graphics Robolectric tests are required for real glyph hit boxes;
+legacy graphics reported zero-width glyphs and are not gesture evidence. The
+selection-handle test runs on API 27 because the API 28+ platform `Magnifier`
+crashes on Robolectric's failed PixelCopy. Robolectric layout bounds ignore
+platform justification, so tests assert the applied `TextAlign` and the visual
+justification is checked on the emulator. (#4)
+
+`MarkdownReader(markdown, sourceIdentity, onLink, modifier, justifyParagraphs,
+listState)` is standalone and has no #5 repository/storage types. It parses
+off the main thread, shows loading/failure states, and discards prior parsed
+content when input/identity changes. Its callback forwards the opaque source
+identity and original target; it never resolves or launches a URL.
+Paragraphs default to justified alignment (list text remains normally aligned);
+the hoisted Boolean is the setting hook for #7. Tables and code scroll
+horizontally; raw HTML is inert literal text, never HTML; images are placeholders
+and never fetch. The launcher sample is thin replaceable wiring.
+Source opening, persistence/history, chrome and real images remain #5–#9.
+
+Long-document parsing is eager on a background dispatcher; UI block composition
+is lazy. A 1,071,000-byte repeated-block fixture produces 34,000 blocks; the core
+test initially parsed it in 662 ms on the development host. The debug-only
+`ReaderProbeActivity` provides that fixture and a large single paragraph for
+reproducible emulator checks. The initial shared-host run measured 53.45% jank
+(174 frames) under RAM pressure: **smooth-scrolling acceptance is not established
+by that run**, and Pixel 9/physical-device performance remains unverified.
+Final sequenced measurements and remaining limitations must be reported on the PR.
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.
 - CI **Build** runs `detekt :core:test testDebugUnitTest assembleDebug lintDebug assembleRelease`; **Core (SDK-free)** runs `-PcoreOnly :core:check`. Android lint errors fail and the Detekt baseline starts empty.
 - Release uses R8/resource shrinking; absent `keystore.properties` yields unsigned output. An invalid supplied signing configuration or failed git revision lookup fails visibly.
+- Parsing, anchor IDs and source mapping remain pure JVM; no Compose or Android
+  types cross into the Markdown domain model.
+- Raw HTML and image/link targets never execute or initiate network access in the
+  reader. Routing belongs to its caller.
+- A pre-long-press drag on a link scrolls without following or copying; a link
+  tap follows its callback once, and long-press copies rather than follows.
+- Selection is block-local and begins on long-press, not quick double-tap.
 
 <!-- Filled by later items. Planned areas, from REQUIREMENTS.md agreed refinements: -->
-<!-- TODO(#4): Markdown parser choice and rendering model. -->
 <!-- TODO(#5): document identity and persistent offline store. -->
 <!-- TODO(#6): reading position model and navigation history persistence. -->
 <!-- TODO(#7): edge drawer vs Back gesture region; theme; go-to mapping. -->

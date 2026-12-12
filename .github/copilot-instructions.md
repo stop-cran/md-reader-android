@@ -6,7 +6,7 @@ Topic rules load automatically from `.github/instructions/*.instructions.md` (ma
 
 ## Layout
 
-Pure Kotlin/JVM `:core` owns domain logic (`core/src/main/kotlin`); Android `:app` owns Compose + Material 3, Room and platform integration (`app/src/main/kotlin`). The current app is a placeholder; roadmap items add reader functionality. Dependencies: `gradle/libs.versions.toml`. (#3)
+Pure Kotlin/JVM `:core` owns domain logic (`core/src/main/kotlin`); Android `:app` owns Compose + Material 3, Room and platform integration (`app/src/main/kotlin`). Markdown parsing/source mapping is in `core.markdown`; the standalone Compose reader takes text and opaque source identity without storage dependencies. Dependencies: `gradle/libs.versions.toml`. (#3, #4)
 
 ## Build and test
 

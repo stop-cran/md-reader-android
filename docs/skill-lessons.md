@@ -31,3 +31,20 @@ Feedback log for `.github/copilot-instructions.md`, `.github/instructions/`, `.g
   - Independent review session for PR #13: both repository skills loaded from the merged baseline, and the `instructions-review` profile ran.
   - Not verified: Desktop customization-screen listings, the other four review profiles running, and whether Desktop applies a scoped instruction body automatically on a matching path (only mappings were seen; bodies were read manually). The last item stays OPEN, tracked by #15.
   - Emulator helper: validated only by mocks and read-only checks against another session's emulator (only `emu avd name` sent). PENDING: a live full boot, `Stop-OwnedEmulator` on an owned instance, and a same-AVD/same-port losing launch (whether the loser exits is expected, not observed). Accepted for merge because the checks fail closed; to be run at #3's first use of the script or in a follow-up issue, with the result recorded here.
+  - Live verification in #4 on 2026-12-12, scaffold base `846644b` (#16):
+    process-scoped `ANDROID_AVD_HOME=D:\Copilot\md-reader-android\avd` and
+    `ANDROID_EMULATOR_HOME=D:\Copilot\md-reader-android\emulator`;
+    `Start-OwnedEmulator -Avd MdReader_API35 -RecordPath <this session's emulator.json> -BootTimeoutSec 600`
+    returned `emulator-5554`, launcher PID 13572, qemu PID 11796, both created
+    at 08:11. `Test-OwnedEmulator` returned True and `sys.boot_completed` was 1.
+    A second helper start with a distinct record path rejected the running AVD
+    with "AVD MdReader_API35 is already running; choose an AVD that is not running."
+    The first record still verified True and boot_completed remained 1.
+    This proves the preflight losing-start path, not a simultaneous AVD-lock/
+    port race or cleanup after an already-launched loser; those remain unverified.
+    The instance installed and displayed the #4 reader. At 08:35,
+    `Stop-OwnedEmulator` completed, `adb devices` was empty and both recorded
+    process identities were absent. No foreign instance was stopped.
+    Later evidence includes Android system-service restarts during host memory
+    pressure; boot ownership is not a guarantee of emulator performance.
+    Non-blocking helper nits in #16 were left unchanged.
