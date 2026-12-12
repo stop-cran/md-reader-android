@@ -36,7 +36,7 @@ class DocumentImagesTest {
         val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
             if (fail) throw IOException("offline")
             HttpResult(200, bytes, "image/png", null, null)
-        })
+        }, syncDirectory = {})
         var done = CompletableDeferred<ImagesState>()
         val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
         val document = document("![image](image.png)")
@@ -52,13 +52,35 @@ class DocumentImagesTest {
     }
 
     @Test
+    fun `directory sync error keeps displayed predecessor and reports refresh failure`() = runBlocking {
+        var fail = false
+        val bytes = png()
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            HttpResult(200, bytes, "image/png", null, null)
+        }, syncDirectory = { if (fail) throw IOException("directory fsync failed") })
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
+        val document = document("![image](image.png)")
+        loader.open(document)
+        val first = withTimeout(10_000) { done.await() }
+        fail = true
+        done = CompletableDeferred()
+        loader.open(document, refresh = true)
+        val second = withTimeout(10_000) { done.await() }
+        assertEquals(first.files, second.files)
+        assertTrue(second.files.values.all { it.file.isFile })
+        assertEquals(mapOf("image.png" to "directory fsync failed"), second.failures)
+        assertEquals(1, second.total)
+    }
+
+    @Test
     fun `distinct target count includes unsupported and over limit targets without fetching them`() = runBlocking {
         val requests = AtomicInteger()
         val bytes = png()
         val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
             requests.incrementAndGet()
             HttpResult(200, bytes, "image/png", null, null)
-        })
+        }, syncDirectory = {})
         val done = CompletableDeferred<ImagesState>()
         val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
         val text = "![unsafe](file:///secret)\n\n" +
@@ -76,7 +98,7 @@ class DocumentImagesTest {
         val bytes = png().copyOf(ImagePolicy.MAX_BYTES)
         val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
             HttpResult(200, bytes, "image/png", null, null)
-        })
+        }, syncDirectory = {})
         val done = CompletableDeferred<ImagesState>()
         val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
         loader.open(document((1..10).joinToString("\n\n") { "![image](image.png?$it)" }))
@@ -93,7 +115,7 @@ class DocumentImagesTest {
         val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
             requests.incrementAndGet()
             HttpResult(200, bytes, "image/png", null, null)
-        })
+        }, syncDirectory = {})
         var done = CompletableDeferred<ImagesState>()
         val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
         val document = document("![a](image.png) and ![b](./image.png)")

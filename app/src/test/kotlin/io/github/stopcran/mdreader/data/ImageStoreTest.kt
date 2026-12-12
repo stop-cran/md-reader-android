@@ -6,6 +6,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.ServerSocket
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +42,7 @@ class ImageStoreTest {
     @Test
     fun `failed atomic publication retains old pointer and cleans unpublished bytes`() = runBlocking {
         val directory = temporary.newFolder()
-        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
+        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }, {})
         val old = store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         val meta = directory.listFiles()!!.single { it.extension == "meta" }
         val blocked = File("${meta.path}.new").apply { mkdir() }
@@ -57,7 +59,7 @@ class ImageStoreTest {
     @Test
     fun `cancelling a trickling download disconnects and leaves no partial files`() = runBlocking {
         val directory = temporary.newFolder()
-        val kept = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
+        val kept = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }, {})
             .load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         val before = directory.listFiles()!!.map { it.name }.toSet()
         ServerSocket(0).use { server ->
@@ -82,7 +84,7 @@ class ImageStoreTest {
                 }
             }.apply { isDaemon = true; start() }
             val remote = "http://127.0.0.1:${server.localPort}/slow.png"
-            val store = ImageStore(directory)
+            val store = ImageStore(directory, syncDirectory = {})
             val job = launch(Dispatchers.IO) { store.load(remote, false, setOf(remote), ImagePolicy.DOCUMENT_BYTES) }
             streaming.get(5, TimeUnit.SECONDS)
             delay(200)
@@ -99,26 +101,84 @@ class ImageStoreTest {
     fun `unsupported atomic manifest replace fails publication and keeps the old copy`() = runBlocking {
         val directory = temporary.newFolder()
         val http = HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }
-        val old = ImageStore(directory, http).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
-        val failing = ImageStore(directory, http) { source, _ ->
+        val old = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        var synced = false
+        val failing = ImageStore(directory, http, { synced = true }) { source, _ ->
             throw java.nio.file.AtomicMoveNotSupportedException(source.path, null, "no atomic move")
         }
         val failure = runCatching { failing.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES) }.exceptionOrNull()
         assertTrue(failure.toString(), failure is IOException && failure.message!!.contains("Atomic"))
+        assertFalse(synced)
         assertEquals(old, failing.cached(url))
         assertEquals(listOf(old.file), directory.listFiles()!!.filter { it.extension == "image" })
         assertTrue(directory.listFiles()!!.none { it.extension in listOf("new", "tmp") })
     }
 
     @Test
-    fun `successful refresh replaces the pointer and removes the predecessor bytes`() = runBlocking {
+    fun `refresh moves manifest then syncs directory before deleting predecessor bytes`() = runBlocking {
         val directory = temporary.newFolder()
-        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
-        val old = store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val bytes = png()
+        val http = HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) }
+        val old = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val events = mutableListOf<String>()
+        val store = ImageStore(directory, http, { synced ->
+            events += "sync"
+            assertEquals(directory, synced)
+            assertTrue(old.file.exists())
+            val meta = directory.listFiles()!!.single { it.extension == "meta" }
+            assertTrue(meta.readText() != old.file.name)
+            assertArrayEquals(bytes, File(directory, meta.readText()).readBytes())
+        }) { source, target ->
+            events += "move"
+            assertTrue(old.file.exists())
+            assertEquals(old.file.name, target.readText())
+            assertArrayEquals(bytes, File(directory, source.readText()).readBytes())
+            Files.move(source.toPath(), target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }
         val fresh = store.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        assertEquals(listOf("move", "sync"), events)
         assertEquals(fresh, store.cached(url))
         assertEquals(listOf(fresh.file), directory.listFiles()!!.filter { it.extension == "image" })
         assertTrue(!old.file.exists() && directory.listFiles()!!.none { it.extension == "new" })
+    }
+
+    @Test
+    fun `directory sync failure reports error and retains live new bytes and predecessor`() = runBlocking {
+        val directory = temporary.newFolder()
+        val bytes = png()
+        val http = HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) }
+        val old = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val failure = IOException("directory fsync failed")
+        val store = ImageStore(directory, http, { throw failure })
+        val actual = runCatching { store.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES) }.exceptionOrNull()
+        assertEquals(failure, actual)
+        val fresh = requireNotNull(store.cached(url))
+        assertTrue(fresh.file != old.file)
+        assertArrayEquals(bytes, fresh.file.readBytes())
+        assertArrayEquals(bytes, old.file.readBytes())
+        assertEquals(setOf(old.file, fresh.file), directory.listFiles()!!.filter { it.extension == "image" }.toSet())
+        assertTrue(directory.listFiles()!!.none { it.extension in listOf("new", "tmp") })
+        assertThrows(IOException::class.java) {
+            ImageStore(directory, syncDirectory = { throw failure })
+        }
+        assertTrue(old.file.exists() && fresh.file.exists())
+        assertEquals(fresh, ImageStore(directory, syncDirectory = {}).cached(url))
+        assertFalse(old.file.exists())
+    }
+
+    @Test
+    fun `first publication sync failure retains bytes referenced by live manifest`() = runBlocking {
+        val directory = temporary.newFolder()
+        val bytes = png()
+        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) },
+            { throw IOException("directory fsync failed") })
+        assertThrows(IOException::class.java) {
+            runBlocking { store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES) }
+        }
+        val fresh = requireNotNull(store.cached(url))
+        assertArrayEquals(bytes, fresh.file.readBytes())
+        assertEquals(listOf(fresh.file), directory.listFiles()!!.filter { it.extension == "image" })
     }
 
     @Test
@@ -131,7 +191,7 @@ class ImageStoreTest {
                 job.cancel()
                 return HttpResult(200, png(), "image/png", null, null)
             }
-        })
+        }, syncDirectory = {})
         job = launch(start = CoroutineStart.LAZY) { store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES) }
         job.start()
         job.join()
@@ -141,11 +201,11 @@ class ImageStoreTest {
     @Test
     fun `startup recovers atomic backup before cleaning orphan files`() = runBlocking {
         val directory = temporary.newFolder()
-        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
+        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }, {})
         val saved = store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         val meta = directory.listFiles()!!.single { it.extension == "meta" }
         assertTrue(meta.renameTo(File("${meta.path}.bak")))
-        assertEquals(saved, ImageStore(directory).cached(url))
+        assertEquals(saved, ImageStore(directory, syncDirectory = {}).cached(url))
     }
 
     @Test
@@ -157,7 +217,7 @@ class ImageStoreTest {
             if (fail) throw IOException("offline")
             HttpResult(200, bytes, "image/png", null, null)
         }
-        val store = ImageStore(directory, http)
+        val store = ImageStore(directory, http, {})
         val saved = store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         fail = true
         try {
@@ -166,7 +226,7 @@ class ImageStoreTest {
         } catch (_: IOException) {
             assertArrayEquals(bytes, saved.file.readBytes())
         }
-        val reopened = ImageStore(directory, http).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val reopened = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         assertEquals(saved, reopened)
     }
 
@@ -174,7 +234,7 @@ class ImageStoreTest {
     fun `rejects invalid raster MIME spoofing SVG oversize and document budget without replacing copy`() = runBlocking {
         val bytes = png()
         var response = HttpResult(200, bytes, "image/png", null, null)
-        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ -> response })
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ -> response }, {})
         val saved = store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         listOf(
             HttpResult(200, "<svg/>".toByteArray(), "image/svg+xml", null, null),
@@ -200,7 +260,7 @@ class ImageStoreTest {
     fun `store evicts oldest unpinned copies and never exceeds total byte budget`() = runBlocking {
         val directory = temporary.newFolder()
         val bytes = png().copyOf(ImagePolicy.MAX_BYTES)
-        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) })
+        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) }, {})
         store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         repeat(33) { index ->
             store.load("$url?$index", false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
@@ -214,11 +274,11 @@ class ImageStoreTest {
     @Test
     fun `initialization removes interrupted bytes but preserves manifest referenced images`() = runBlocking {
         val directory = temporary.newFolder()
-        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
+        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }, {})
         val saved = store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         val orphan = File(directory, "orphan.image").apply { writeText("partial") }
         val partial = File(directory, "partial.tmp").apply { writeText("partial") }
-        ImageStore(directory)
+        ImageStore(directory, syncDirectory = {})
         assertTrue(saved.file.exists())
         assertFalse(orphan.exists())
         assertFalse(partial.exists())
