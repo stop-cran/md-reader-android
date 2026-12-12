@@ -62,8 +62,8 @@ class SourceIntentsTest {
         )
         val packageManager = RuntimeEnvironment.getApplication().packageManager
         intents.forEach { intent ->
-            assertTrue(intent.toString(), packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                .any { it.activityInfo.name == MainActivity::class.java.name })
+            val activities = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            assertTrue(intent.toString(), activities.any { it.activityInfo.name == MainActivity::class.java.name })
         }
     }
 }

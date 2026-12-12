@@ -142,12 +142,9 @@ class DocumentRepository(
         }
     }
 
-    private fun source(record: DocumentRecord, fragment: String?) = DocumentSource(
-        record.identity, record.sourceUrl, record.downloadUrl, fragment, record.title,
-    )
-
     private fun read(record: DocumentRecord, fragment: String?): OpenDocument {
         val bytes = File(directory, record.fileName).inputStream().use { DocumentPolicy.readBounded(it) }
-        return OpenDocument(source(record, fragment), DocumentPolicy.decode(bytes), record.fetchedAt, true)
+        val source = DocumentSource(record.identity, record.sourceUrl, record.downloadUrl, fragment, record.title)
+        return OpenDocument(source, DocumentPolicy.decode(bytes), record.fetchedAt, true)
     }
 }
