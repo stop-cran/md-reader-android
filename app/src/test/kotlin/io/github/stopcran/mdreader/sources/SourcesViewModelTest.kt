@@ -16,9 +16,13 @@ import java.io.File
 import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -236,7 +240,106 @@ class SourcesViewModelTest {
         assertEquals(position(4), model.state.value.initialPosition)
     }
 
+    @Test
+    fun `Back cancels a pending fragment push, and root close is persisted before home is shown`() {
+        val writer = HeldWriter()
+        try {
+            val model = model(repository(HttpTransport { _, _ -> result("# A\n\n## Part") }), writer.dispatcher)
+            model.open("https://example.com/a.md")
+            idle(model)
+            val root = model.state.value.session
+            writer.hold()
+            model.followAnchor("part")
+            writer.awaitQueued(1)
+            model.back()
+            assertEquals("# A\n\n## Part", model.state.value.document?.text)
+            assertEquals(root, model.state.value.session)
+            assertFalse(model.state.value.loading)
+
+            model.back()
+            writer.awaitQueued(3)
+            assertEquals("# A\n\n## Part", model.state.value.document?.text)
+            writer.release()
+            pumpUntil { model.state.value.document == null }
+            assertTrue(ReadingStateStore(database).session().isClosed)
+            idle(model)
+            assertNull(model.state.value.document)
+            assertTrue(model.state.value.session.isClosed)
+            assertTrue(ReadingStateStore(database).session().isClosed)
+        } finally {
+            writer.shutdown()
+        }
+    }
+
+    @Test
+    fun `root close keeps the document until the closed session is durable`() {
+        val writer = HeldWriter()
+        try {
+            val model = model(repository(HttpTransport { _, _ -> result("# A") }), writer.dispatcher)
+            model.open("https://example.com/a.md")
+            idle(model)
+            writer.hold()
+            model.back()
+            writer.awaitQueued(1)
+            assertEquals("# A", model.state.value.document?.text)
+            assertFalse(ReadingStateStore(database).session().isClosed)
+            writer.release()
+            pumpUntil { model.state.value.document == null }
+            assertTrue(ReadingStateStore(database).session().isClosed)
+        } finally {
+            writer.shutdown()
+        }
+    }
+
+    @Test
+    fun `reopening reads the per-document position after a queued checkpoint`() {
+        val writer = HeldWriter()
+        try {
+            val model = model(repository(HttpTransport { _, _ -> result("# A") }), writer.dispatcher)
+            model.open("https://example.com/a.md")
+            idle(model)
+            val visit = model.state.value.session.current!!
+            model.onPosition(visit.id, position(1), settled = true)
+            idle(model)
+            writer.hold()
+            model.onPosition(visit.id, position(2), settled = true)
+            model.open("https://example.com/a.md")
+            writer.awaitQueued(2)
+            writer.release()
+            idle(model)
+            assertEquals(position(2), model.state.value.initialPosition)
+            assertEquals(position(2), ReadingStateStore(database).position(visit.identity))
+        } finally {
+            writer.shutdown()
+        }
+    }
+
     private fun position(offset: Int) = ReadingPosition(offset, 1, 0.5f, 0.1f, offset, 0)
+
+    /** A serial writer that can be held, so tests control when queued reading-state writes run. */
+    private inner class HeldWriter {
+        val executor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+        val dispatcher = executor.asCoroutineDispatcher()
+        private val release = CountDownLatch(1)
+
+        fun hold() {
+            val held = CountDownLatch(1)
+            executor.execute {
+                held.countDown()
+                release.await(10, TimeUnit.SECONDS)
+            }
+            check(held.await(10, TimeUnit.SECONDS))
+        }
+
+        fun awaitQueued(count: Int) = pumpUntil { executor.queue.size >= count }
+
+        fun release() = release.countDown()
+
+        fun shutdown() {
+            release()
+            executor.shutdown()
+        }
+    }
 
     private fun idle(model: SourcesViewModel) {
         pumpUntil { model.viewModelScope.coroutineContext[Job]!!.children.none { !it.isCompleted } }
@@ -245,9 +348,13 @@ class SourcesViewModelTest {
     private fun repository(http: HttpTransport) = DocumentRepository(database, directory, http,
         GitHubRefResolver { _, _, _ -> error("Not a GitHub source") })
 
-    private fun model(repository: DocumentRepository): SourcesViewModel {
-        val model = SourcesViewModel(RuntimeEnvironment.getApplication(), { repository },
-            { ReadingStateStore(database) })
+    private fun model(repository: DocumentRepository, writer: CoroutineDispatcher? = null): SourcesViewModel {
+        val model = if (writer == null) {
+            SourcesViewModel(RuntimeEnvironment.getApplication(), { repository }, { ReadingStateStore(database) })
+        } else {
+            SourcesViewModel(RuntimeEnvironment.getApplication(), { repository }, { ReadingStateStore(database) },
+                writer)
+        }
         store.put("sources-${++models}", model)
         scope = model.viewModelScope.coroutineContext[Job]
         pumpUntil { scope!!.children.none { !it.isCompleted } }

@@ -60,9 +60,10 @@ object ReadingPositions {
     }
 
     /**
-     * Maps [position] onto [document]/[text]. Unchanged text maps by source offset exactly. Changed text looks for
-     * a block with the same source text nearest to the saved fraction (so duplicates resolve to the closest copy),
-     * then falls back to the source-line percentage. Returns null only for documents without blocks.
+     * Maps [position] onto [document]/[text]. Unchanged text maps by source offset exactly. Changed text keeps a
+     * same-text block still at the saved offset, else picks the same-text block nearest the projected source line
+     * (so duplicates resolve to the closest copy), then falls back to the source-line percentage. Returns null only
+     * for documents without blocks.
      */
     fun resolve(document: MarkdownDocument, text: String, position: ReadingPosition): InitialTarget? {
         val exact = if (text.hashCode() == position.documentFingerprint) {
@@ -77,11 +78,16 @@ object ReadingPositions {
             )
             expected == null -> null
             else -> {
-                val expectedLine = position.documentFraction.clean() * document.lineCount.coerceAtLeast(1) + 1
+                // Edits only after the anchor leave it at its saved offset: keep it, so appended text never moves
+                // it onto a later duplicate. Otherwise edits before it shifted it, so the duplicate nearest the
+                // projected source line is chosen; the saved line would pick an earlier copy after a prepend.
                 val same = document.blocks.indices.filter {
                     text.blockText(document.blocks[it]).hashCode() == position.blockFingerprint
-                }.minByOrNull { abs(document.blocks[it].source.startLine - expectedLine) }
-                val target = same?.let { BlockTarget(it, position.blockFraction.clean()) } ?: expected
+                }
+                val expectedLine = position.documentFraction.clean() * document.lineCount.coerceAtLeast(1) + 1
+                val kept = same.firstOrNull { document.blocks[it].source.startOffset == position.sourceOffset }
+                    ?: same.minByOrNull { abs(document.blocks[it].source.startLine - expectedLine) }
+                val target = kept?.let { BlockTarget(it, position.blockFraction.clean()) } ?: expected
                 InitialTarget(target, InitialTargetOutcome.RELOCATED)
             }
         }

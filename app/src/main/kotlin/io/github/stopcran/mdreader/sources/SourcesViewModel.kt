@@ -20,6 +20,7 @@ import java.net.URISyntaxException
 import java.util.UUID
 import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -53,6 +54,9 @@ class SourcesViewModel internal constructor(
     application: Application,
     private val repositoryProvider: () -> DocumentRepository,
     private val readingStateProvider: () -> ReadingStateStore,
+    // Durable reading-state work runs in submission order, so a later navigation can never be overwritten by an
+    // earlier one and a read never overtakes a queued write. Injectable so tests can hold queued writes.
+    private val writer: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, {
         require(application is MdReaderApplication) { "MD Reader application is required" }
@@ -68,9 +72,8 @@ class SourcesViewModel internal constructor(
     private val mutableState = MutableStateFlow(SourcesState())
     val state = mutableState.asStateFlow()
     private var opening: Job? = null
+    private var restoring = false
 
-    // Durable writes run in submission order, so a later navigation can never be overwritten by an earlier one.
-    private val writer = Dispatchers.IO.limitedParallelism(1)
     private var pendingPosition: Pair<String, ReadingPosition>? = null
     private var checkpoint: Job? = null
 
@@ -101,18 +104,14 @@ class SourcesViewModel internal constructor(
     /** In-app Markdown link: pushes a visit so Back returns to the current one. */
     fun follow(url: String) = load(url, push = true)
 
-    /** In-document `#fragment` link: pushes a visit of the displayed document. */
+    /** In-document `#fragment` link: pushes a visit of the displayed document, cancellable like any navigation. */
     fun followAnchor(fragment: String) {
         val document = mutableState.value.document ?: return
         val current = mutableState.value.session.current ?: return
         flushPosition()
         val displayed = mutableState.value.session.current?.position
         val visit = Visit.opened(UUID.randomUUID().toString(), current.url, current.identity, fragment, displayed)
-        if (mutableState.value.loading) {
-            opening?.cancel()
-            mutableState.value = mutableState.value.copy(loading = false)
-        }
-        operate { show(mutableState.value.session.push(visit), document, UUID.randomUUID().toString()) }
+        startOpening { token -> show(mutableState.value.session.push(visit), document, token) }
     }
 
     /** Back: cancels a pending load, else restores the previous visit, else closes the document. */
@@ -120,6 +119,12 @@ class SourcesViewModel internal constructor(
         if (mutableState.value.loading) {
             opening?.cancel()
             mutableState.value = mutableState.value.copy(loading = false)
+            // The cancelled navigation may already have written its stack; the displayed one is authoritative.
+            // A cancelled restore wrote nothing, so the persisted stack is kept for the next start.
+            if (!restoring) {
+                val displayed = mutableState.value.session
+                persist { readingState.saveSession(displayed) }
+            }
             return
         }
         flushPosition()
@@ -137,14 +142,15 @@ class SourcesViewModel internal constructor(
         }
     }
 
-    /** Closes the document; the closed state is persisted, so a restart shows the home screen. */
+    /** Closes the document once the closed state is durable, so a restart shows the home screen. */
     fun close() {
         flushPosition()
-        opening?.cancel()
         val closed = mutableState.value.session.close()
-        mutableState.value = mutableState.value.copy(document = null, session = closed, loading = false,
-            openingToken = null, initialFragment = null, initialPosition = null, missingSection = null)
-        persist { readingState.saveSession(closed) }
+        startOpening {
+            withContext(writer) { readingState.saveSession(closed) }
+            mutableState.value = mutableState.value.copy(document = null, session = closed, loading = false,
+                openingToken = null, initialFragment = null, initialPosition = null, missingSection = null)
+        }
     }
 
     /** Scroll checkpoint from the reader; written at most every [CHECKPOINT_MS] and immediately when [settled]. */
@@ -209,7 +215,7 @@ class SourcesViewModel internal constructor(
 
     /** Restart rebuilds the persisted stack (not a new root); a closed session stays on the home screen. */
     private fun restore() {
-        startOpening { token ->
+        startOpening(restore = true) { token ->
             val session = withContext(Dispatchers.IO) { readingState.session() }
             val visit = session.current
             if (visit == null) {
@@ -263,7 +269,7 @@ class SourcesViewModel internal constructor(
     private suspend fun commitVisit(url: String, document: OpenDocument, push: Boolean, token: String) {
         flushPosition()
         val identity = document.source.identity
-        val saved = withContext(Dispatchers.IO) { readingState.position(identity) }
+        val saved = withContext(writer) { readingState.position(identity) }
         val visit = Visit.opened(UUID.randomUUID().toString(), url, identity, document.source.fragment, saved)
         val current = mutableState.value.session
         show(if (push) current.push(visit) else current.open(visit), document, token)
@@ -299,8 +305,9 @@ class SourcesViewModel internal constructor(
         }
     }
 
-    private fun startOpening(block: suspend (String) -> Unit) {
+    private fun startOpening(restore: Boolean = false, block: suspend (String) -> Unit) {
         opening?.cancel()
+        restoring = restore
         val token = UUID.randomUUID().toString()
         mutableState.value = mutableState.value.copy(loading = true, error = null,
             permissionWarning = false)

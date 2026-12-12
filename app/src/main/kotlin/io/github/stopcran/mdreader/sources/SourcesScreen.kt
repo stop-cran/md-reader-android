@@ -104,8 +104,8 @@ internal fun SourcesScreen(
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
         mutableStateOf(false)
     }
-    // Back restores the previous visit, or closes the document at the root (#6).
-    BackHandler(enabled = state.document != null, onBack = onBack)
+    // Back restores the previous visit, closes the document at the root, or cancels a pending load (#6).
+    BackHandler(enabled = state.document != null || state.loading, onBack = onBack)
     val snackbar = remember { SnackbarHostState() }
     val missingNotice = state.missingSection?.let { stringResource(R.string.section_missing, it) }
     LaunchedEffect(missingNotice) {

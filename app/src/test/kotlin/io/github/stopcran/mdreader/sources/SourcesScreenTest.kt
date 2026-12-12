@@ -64,6 +64,21 @@ class SourcesScreenTest {
     }
 
     @Test
+    fun `system Back cancels an initial load from home`() {
+        var backs = 0
+        var dispatcher: OnBackPressedDispatcher? = null
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MdReaderTheme { SourcesScreen(SourcesState(loading = true), {}, {}, {}, {}, {}, {}, onBack = { backs++ }) }
+        }
+        rule.runOnIdle {
+            assertTrue(dispatcher!!.hasEnabledCallbacks())
+            dispatcher!!.onBackPressed()
+            assertEquals(1, backs)
+        }
+    }
+
+    @Test
     fun `missing section notice is shown before it is cleared`() {
         val source = DocumentSource("web:document", "https://example.com/doc.md",
             "https://example.com/doc.md", "gone", "doc.md")

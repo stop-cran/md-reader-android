@@ -143,8 +143,11 @@ pixel-free: the first visible block's source start offset and line, the fraction
 fraction of the document, and `String.hashCode` fingerprints of the block's
 source text and of the whole text. `:core` `ReadingPositions` maps it back:
 unchanged text resolves by exact source offset (so duplicate blocks stay
-distinct); changed text (refresh) picks the block with the same source text
-nearest the saved line, else the source-line percentage. The same source-line
+distinct); changed text (refresh) keeps a same-text block still at the saved
+offset (edits only after it, so appended text never moves an unchanged anchor
+onto a later duplicate), else picks the same-text block nearest the projected
+source line (edits before it shift it; the saved line would pick an earlier
+duplicate after a prepend), else the source-line percentage. The same source-line
 fraction and `atFraction`/`lineOf`/`atLine` are the one mapping for #7's slider
 and go-to number. Rotation, font scale and width changes keep the anchor block
 because the reader re-resolves its last anchor after recreation; the offset
@@ -161,8 +164,10 @@ start a new root (owner decision); the previous document keeps its per-document
 position. In-app Markdown links and in-document `#anchor` links push a visit.
 Back (button and predictive gesture via `BackHandler`) restores the previous
 visit's own position, never its original fragment; Back at the root closes the
-document and persists the closed state, so a restart shows the home screen. Back
-while a load is pending cancels that load instead of popping. The stack is
+document once the closed state is persisted, so a restart shows the home screen.
+Back while a navigation is pending (load, in-document link push or close, including
+an initial load from home) cancels it instead of popping and re-persists the
+displayed stack; a cancelled start-up restore keeps the persisted stack. The stack is
 capped at 100 visits, dropping the oldest. App restart rebuilds the whole
 persisted stack (not a new root) with each visit's position.
 
@@ -178,8 +183,9 @@ Durability: Room schema v2 adds `navigation_visits` (the stack ordered by
 navigation action writes the whole stack before it is displayed. Scroll
 positions update the visit and its document at most every 400 ms while
 scrolling, immediately when scrolling stops, and on lifecycle stop. All
-reading-state writes go through one ordered writer, so an earlier write never
-lands after a later navigation. Removing/clearing recents keeps saved positions.
+reading-state writes, and per-document position reads, go through one ordered
+writer, so an earlier write never lands after a later navigation and a reopening
+never reads a position older than a queued checkpoint. Removing/clearing recents keeps saved positions.
 
 The reader's defaulted `initialPosition`, `onInitialTarget` and
 `onPositionChange` parameters (owner-approved) apply a found fragment, else the

@@ -49,12 +49,23 @@ class ReadingPositionsTest {
     fun `content changed after refresh finds the same block nearest to the saved fraction`() {
         val second = document.blocks.indexOfLast { it.content.text == "Same text." }
         val position = requireNotNull(ReadingPositions.capture(document, text, second, 0.25f))
-        val edited = "Intro added.\n\n" + text.replace("Last.", "Last, edited.")
+        val edited = "Intro added.\n\nMore intro.\n\n" + text.replace("Last.", "Last, edited.")
         val newDocument = parser.parse(edited)
         val resolved = requireNotNull(ReadingPositions.resolve(newDocument, edited, position))
         assertEquals(InitialTargetOutcome.RELOCATED, resolved.outcome)
         assertEquals(newDocument.blocks.indexOfLast { it.content.text == "Same text." }, resolved.target.blockIndex)
         assertEquals(0.25f, resolved.target.blockFraction)
+    }
+
+    @Test
+    fun `appending text keeps an unchanged anchor on its own duplicate`() {
+        val original = "Intro.\n\nSame.\n\nMiddle.\n\nSame.\n\nEnd."
+        val first = parser.parse(original).blocks.indexOfFirst { it.content.text == "Same." }
+        val position = requireNotNull(ReadingPositions.capture(parser.parse(original), original, first, 0f))
+        val appended = original + (1..100).joinToString("") { "\n\nAppended $it." }
+        val resolved = requireNotNull(ReadingPositions.resolve(parser.parse(appended), appended, position))
+        assertEquals(InitialTargetOutcome.RELOCATED, resolved.outcome)
+        assertEquals(first, resolved.target.blockIndex)
     }
 
     @Test
