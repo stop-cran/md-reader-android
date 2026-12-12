@@ -245,6 +245,41 @@ internal fun SourceStatus(state: SourcesState) {
     }
 }
 
+/** Back clears a visible reader selection before navigating; returns the reader's selection observer (#36). */
+@Composable
+private fun rememberSelectionAwareBack(state: SourcesState, onBack: () -> Boolean): ReaderSelectionToolbar? {
+    val focusManager = LocalFocusManager.current
+    val toolbar = LocalTextContextMenuToolbarProvider.current
+    val selection = remember(toolbar, state.document?.source?.identity, state.openingToken) {
+        toolbar?.let { ReaderSelectionToolbar(it) }
+    }
+    // The drawer remains above this callback; selection dismisses before any durable navigation.
+    // A selection whose block is out of view (e.g. a scroll hid its toolbar first) never swallows Back.
+    ForwardingBackHandler(enabled = state.document != null || state.loading) {
+        if (selection?.hasSelection() == true) {
+            val offscreen = selection.offscreen()
+            focusManager.clearFocus()
+            if (offscreen) onBack() else true
+        } else {
+            onBack()
+        }
+    }
+    return selection
+}
+
+@Composable
+private fun SelectableReading(
+    selection: ReaderSelectionToolbar?,
+    listState: LazyListState,
+    content: @Composable () -> Unit,
+) {
+    val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    DismissSelectionScrolledAway(selection, listState, viewport)
+    CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides selection) {
+        Box(Modifier.onGloballyPositioned { viewport[0] = it }) { content() }
+    }
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun SourcesScreen(
@@ -269,22 +304,7 @@ internal fun SourcesScreen(
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
         mutableStateOf(false)
     }
-    val focusManager = LocalFocusManager.current
-    val toolbar = LocalTextContextMenuToolbarProvider.current
-    val selection = remember(toolbar, state.document?.source?.identity, state.openingToken) {
-        toolbar?.let { ReaderSelectionToolbar(it) }
-    }
-    // The drawer remains above this callback; selection dismisses before any durable navigation (#36).
-    // A selection whose block is out of view (e.g. a scroll hid its toolbar first) never swallows Back.
-    ForwardingBackHandler(enabled = state.document != null || state.loading) {
-        if (selection?.hasSelection() == true) {
-            val offscreen = selection.offscreen()
-            focusManager.clearFocus()
-            if (offscreen) onBack() else true
-        } else {
-            onBack()
-        }
-    }
+    val selection = rememberSelectionAwareBack(state, onBack)
     val snackbar = remember { SnackbarHostState() }
     val missingNotice = state.missingSection?.let { stringResource(R.string.section_missing, it) }
     LaunchedEffect(missingNotice) {
@@ -310,15 +330,11 @@ internal fun SourcesScreen(
                 }
                 ReaderChrome(state, listState, settings, onTheme, onJustify,
                     { showSources = true }, onOpen, onPick) {
-                    val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
-                    DismissSelectionScrolledAway(selection, listState, viewport)
-                    CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides selection) {
-                        Box(Modifier.onGloballyPositioned { viewport[0] = it }) {
-                            DocumentReading(state, listState, settings, onLink,
-                                { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
-                                { position, settled -> visitId?.let { onPosition(it, position, settled) } },
-                                { showSources = true }, linkText)
-                        }
+                    SelectableReading(selection, listState) {
+                        DocumentReading(state, listState, settings, onLink,
+                            { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
+                            { position, settled -> visitId?.let { onPosition(it, position, settled) } },
+                            { showSources = true }, linkText)
                     }
                 }
             }
