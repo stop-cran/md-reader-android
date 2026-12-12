@@ -49,6 +49,17 @@ class ImageStoreTest {
     }
 
     @Test
+    fun `successful refresh replaces the pointer and removes the predecessor bytes`() = runBlocking {
+        val directory = temporary.newFolder()
+        val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) })
+        val old = store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val fresh = store.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        assertEquals(fresh, store.cached(url))
+        assertEquals(listOf(fresh.file), directory.listFiles()!!.filter { it.extension == "image" })
+        assertTrue(!old.file.exists() && directory.listFiles()!!.none { it.extension == "new" })
+    }
+
+    @Test
     fun `cancelled download does not publish late bytes`() = runBlocking {
         lateinit var job: Job
         val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->

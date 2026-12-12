@@ -86,6 +86,29 @@ class DocumentImagesTest {
         assertTrue(state.files.values.sumOf { it.size } <= ImagePolicy.DOCUMENT_BYTES)
     }
 
+    @Test
+    fun `alias targets are fetched once and keep one live shared copy across refreshes`() = runBlocking {
+        val requests = AtomicInteger()
+        val bytes = png()
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            requests.incrementAndGet()
+            HttpResult(200, bytes, "image/png", null, null)
+        })
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
+        val document = document("![a](image.png) and ![b](./image.png)")
+        loader.open(document)
+        val first = withTimeout(10_000) { done.await() }
+        done = CompletableDeferred()
+        loader.open(document, refresh = true)
+        val second = withTimeout(10_000) { done.await() }
+        assertEquals(2, requests.get())
+        for (state in listOf(first, second)) assertEquals(setOf("image.png", "./image.png"), state.files.keys)
+        assertEquals(1, second.files.values.toSet().size)
+        assertTrue(second.files.values.all { it.file.isFile })
+        assertTrue(second.failures.toString(), second.failures.isEmpty())
+    }
+
     private fun document(text: String): OpenDocument {
         val base = "https://example.com/doc.md"
         return OpenDocument(DocumentSource(base, base, base, null, "doc"), text, 0, true)

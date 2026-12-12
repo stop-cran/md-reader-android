@@ -16,7 +16,12 @@ import io.github.stopcran.mdreader.core.markdown.MarkdownImage
 import io.github.stopcran.mdreader.core.markdown.MarkdownText
 import io.github.stopcran.mdreader.data.StoredImage
 import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -55,6 +60,18 @@ class ReaderImageTest {
         }
         rule.onNodeWithContentDescription("diagram", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(before, rule.onNodeWithTag("image-text").fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun `repeated occurrences of one stored image share a single decoded bitmap`() = runBlocking {
+        val file = temporary.newFile()
+        val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        val saved = StoredImage(file, file.length())
+        val decoded = (1..64).map { async(Dispatchers.Default) { DecodedImages.load(saved) } }.awaitAll()
+        assertNotNull(decoded.first())
+        assertEquals(1, decoded.map { System.identityHashCode(it) }.toSet().size)
     }
 
     @Test

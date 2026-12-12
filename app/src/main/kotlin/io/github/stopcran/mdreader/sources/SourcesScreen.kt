@@ -260,7 +260,7 @@ private fun DocumentReading(
 @Composable
 internal fun ImageStatus(state: ImagesState, onRetry: () -> Unit) {
     if (state.total == 0 && state.failures.isEmpty()) return
-    Column(Modifier.fillMaxWidth().heightIn(max = 160.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (state.total > 0) {
             Text(stringResource(R.string.images_offline, state.files.size, state.total))
             if (state.total > io.github.stopcran.mdreader.core.ImagePolicy.MAX_IMAGES) {
@@ -300,9 +300,12 @@ private fun SourceList(
 ) {
     Column(modifier.fillMaxSize()) {
         SourceStatus(state)
-        ImageStatus(state.images, onRetryImages)
+        // Image status scrolls with the list: pinned beside the source status it could hide the URL controls.
         LazyColumn(Modifier.weight(1f).testTag("source-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (state.images.total > 0 || state.images.failures.isNotEmpty()) {
+                item { ImageStatus(state.images, onRetryImages) }
+            }
             item { SourceControls(url, onUrlChange, onOpen, onPick, onFolder) }
             item {
                 Row {

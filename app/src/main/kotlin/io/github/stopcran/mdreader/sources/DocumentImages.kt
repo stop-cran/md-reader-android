@@ -62,39 +62,48 @@ internal class DocumentImages(
         val targets = withContext(Dispatchers.Default) { ImagePolicy.targets(MarkdownParser().parse(value.text)) }
         var state = ImagesState(total = targets.size, loading = true)
         update(state)
-        val urls = targets.take(ImagePolicy.MAX_IMAGES).associateWith { target ->
+        val resolved = targets.take(ImagePolicy.MAX_IMAGES).associateWith { target ->
             attempt { ImagePolicy.resolve(value.source.downloadUrl, target) }
         }
-        val pinned = urls.values.mapNotNull { it.getOrNull() }.toSet()
+        for ((target, failure) in resolved) {
+            failure.exceptionOrNull()?.let { state = state.withFailure(listOf(target), it) }
+        }
+        // Aliases such as image.png and ./image.png share one stored copy, so they are fetched and published together.
+        val urls = resolved.entries.mapNotNull { (target, url) -> url.getOrNull()?.let { it to target } }
+            .groupBy({ it.first }, { it.second })
+        val pinned = urls.keys
         val repository = withContext(Dispatchers.IO) { store() }
+        val sizes = mutableMapOf<String, Long>()
         // Publish all saved copies before any slow network request, including when retrying failed refreshes.
-        for ((target, resolved) in urls) {
-            val saved = withContext(Dispatchers.IO) { attempt { resolved.getOrThrow().let(repository::cached) } }
-            val file = saved.getOrNull()
-            if (file != null && state.files.values.sumOf { it.size } + file.size <= ImagePolicy.DOCUMENT_BYTES) {
-                state = state.copy(files = state.files + (target to file))
+        for ((url, aliases) in urls) {
+            val file = withContext(Dispatchers.IO) { attempt { repository.cached(url) } }.getOrNull()
+            if (file != null && sizes.values.sum() + file.size <= ImagePolicy.DOCUMENT_BYTES) {
+                sizes[url] = file.size
+                state = state.copy(files = state.files + aliases.associateWith { file })
                 update(state)
             }
         }
-        for ((target, resolved) in urls) {
-            if (!refresh && target in state.files) continue
-            val used = state.files.filterKeys { it != target }.values.sumOf { it.size }
-            val remaining = ImagePolicy.DOCUMENT_BYTES - used
-            val result = withContext(Dispatchers.IO) {
-                attempt { repository.load(resolved.getOrThrow(), refresh, pinned, remaining) }
-            }
+        for ((url, aliases) in urls) {
+            if (!refresh && url in sizes) continue
+            val remaining = ImagePolicy.DOCUMENT_BYTES - sizes.filterKeys { it != url }.values.sum()
+            val result = withContext(Dispatchers.IO) { attempt { repository.load(url, refresh, pinned, remaining) } }
             result.fold(
-                onSuccess = { state = state.copy(files = state.files + (target to it)) },
-                onFailure = {
-                    Log.w("MDReader", "Image unavailable: $target", it)
-                    val message = it.message ?: it.javaClass.simpleName
-                    state = state.copy(failures = state.failures + (target to message))
+                onSuccess = {
+                    sizes[url] = it.size
+                    state = state.copy(files = state.files + aliases.associateWith { _ -> it })
                 },
+                onFailure = { state = state.withFailure(aliases, it) },
             )
             update(state)
         }
         update(state.copy(loading = false))
     }
+}
+
+private fun ImagesState.withFailure(targets: List<String>, failure: Throwable): ImagesState {
+    Log.w("MDReader", "Image unavailable: ${targets.joinToString()}", failure)
+    val message = failure.message ?: failure.javaClass.simpleName
+    return copy(failures = failures + targets.associateWith { message })
 }
 
 private inline fun <T> attempt(block: () -> T): Result<T> = try {

@@ -382,15 +382,22 @@ Sources shows "N of M images offline", individual errors, the count-limit notice
 and Retry / refresh images. Retry refreshes eligible targets but keeps existing
 copies on any network, type, decode, size or publication failure. All saved copies
 are exposed before network attempts, so one missing image cannot hide later
-offline copies. A new document/text cancels old preparation; a late response is
-checked for cancellation before publication and cannot update a newer UI.
+offline copies. Targets resolving to the same URL (for example `a.png` and `./a.png`)
+are fetched and published once and updated together, so a refresh never leaves one
+alias pointing at a removed predecessor. A new document/text cancels old
+preparation: cancellation disconnects the active image connection, each image
+body must finish within 60 s in total (the 15 s read timeout only measures
+inactivity), and a late response is checked for cancellation before publication
+and cannot update a newer UI.
 
 Each response is streamed to at most 2 MiB, and must have both an allowed MIME
 type and matching decoder-detected PNG, JPEG or WebP type. Bounds are checked
 before decoding: each side at most 16,384 pixels and at most 32 megapixels.
 Power-of-two sampling bounds the decoded bitmap to 512 by 512 (at most 1 MiB
 ARGB); decoding and file reads run off the UI thread. Only visible lazy-block
-images are decoded for display. Every inline image reserves a fixed 120 by 80 sp
+images are decoded for display. Decoding is serialized and decoded bitmaps are
+shared by stored file (immutable names) through a 48 MiB LRU cache, so repeated
+occurrences of one image retain a single bitmap. Every inline image reserves a fixed 120 by 80 sp
 slot before decoding; neither success nor failure changes block geometry, so
 image arrival cannot invalidate a restored block fraction. Large font sizes
 scale the slot as they do surrounding text; original intrinsic dimensions are
@@ -398,7 +405,8 @@ not used for layout.
 
 Persistence is independent of Room: `filesDir/images` contains immutable UUID
 byte files and SHA-256-URL-keyed per-image manifests. Bytes are written and synced
-before rename; an `AtomicFile` manifest is written, synced and checked before old
+before rename; the manifest is written and synced to a `.new` file, moved over the
+old one with an atomic replace, and checked before old
 bytes are removed. A failed publication deletes unpublished bytes, not the
 previous pointed-to copy. Startup recovers legacy atomic backups and removes
 orphan/temporary files. Disk operations are serialized; network waits are not.

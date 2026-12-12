@@ -9,6 +9,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,7 +22,7 @@ data class StoredImage(val file: File, val size: Long)
 class ImageStore(
     private val directory: File,
     private val http: HttpTransport = UrlConnectionTransport(
-        ImagePolicy.MAX_BYTES, ImagePolicy.contentTypes.joinToString(),
+        ImagePolicy.MAX_BYTES, ImagePolicy.contentTypes.joinToString(), TRANSFER_TIMEOUT_MS,
     ),
 ) {
     init {
@@ -50,7 +52,7 @@ class ImageStore(
             require(it.size <= remainingBytes) { "Document image budget exceeded" }
             return it
         }
-        val response = http.get(url, emptyMap())
+        val response = http.getCancellable(url, emptyMap())
         require(response.status == HttpURLConnection.HTTP_OK) { "Image download failed (HTTP ${response.status})" }
         require(response.bytes.size in 1..ImagePolicy.MAX_BYTES && response.bytes.size <= remainingBytes) {
             "Document image budget exceeded"
@@ -85,17 +87,16 @@ class ImageStore(
             FileOutputStream(temporary).use { it.write(bytes); it.fd.sync() }
             check(temporary.renameTo(file)) { "Cannot publish image bytes" }
             val meta = File(directory, "${key(url)}.meta")
-            val atomic = AtomicFile(meta)
-            val output = atomic.startWrite()
+            val pending = File("${meta.path}.new")
             try {
-                output.write(file.name.toByteArray(Charsets.UTF_8))
-                output.fd.sync()
-                atomic.finishWrite(output)
+                FileOutputStream(pending).use { it.write(file.name.toByteArray(Charsets.UTF_8)); it.fd.sync() }
+                // An explicit atomic replace: AtomicFile only logs a failed rename over an existing pointer.
+                Files.move(pending.toPath(), meta.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 check(readPointer(meta) == file.name) { "Cannot publish image metadata" }
                 published = true
-            } catch (failure: IOException) {
-                atomic.failWrite(output)
-                throw failure
+            } finally {
+                if (pending.isFile) delete(pending)
             }
         } finally {
             if (temporary.exists()) delete(temporary)
@@ -133,6 +134,7 @@ class ImageStore(
     private companion object {
         const val POINTER_BYTES = 128
         const val MAX_STORED_IMAGES = 512
+        const val TRANSFER_TIMEOUT_MS = 60_000L
     }
 }
 
