@@ -47,6 +47,32 @@ minutes: use a bounded, sufficient boot wait and report a timeout, not success.
 Stop your emulator when finished; the dedicated AVD files may stay on D: for
 reuse.
 
+### ADB authorization on secure Play Store images (#25)
+
+Fresh userdata on secure (`user`) Play Store images can wait at **Allow USB
+debugging?** even when the host keys are consistent. One-time on-screen owner
+approval is required after the owner verifies the displayed host-key fingerprint.
+Never automate Allow, disable adb authentication or replace keys to bypass it.
+Prefer a known-authorized AVD **that is not currently running**; authorization
+does not grant ownership of another session's instance.
+
+Recorded authorization evidence (not a guarantee after userdata/key changes):
+`MdReader_API35` is known-authorized from #4's successful adb use; the owner chose
+it for #5 in #25. Fresh `MdReader5_API35` was unauthorized in #5 and must not be
+treated as approved. Do not retry that AVD expecting a longer boot wait to fix
+authorization.
+
+After proving port ownership, `Start-OwnedEmulator` polls the exact serial's
+transport state. `unauthorized` fails immediately with owner-assisted setup
+remediation, not a boot timeout or a successful boot. Failure stops only this
+launch's recorded processes, so the helper does not leave a window running for
+approval: coordinate an owner-assisted setup separately, then retry with
+authorized userdata. Missing/offline transports still use the bounded boot wait.
+Run the mock-only regression suite without launching an emulator (verified with
+PowerShell 7 and the installed Pester 3.4):
+`pwsh -NoProfile -Command "Invoke-Pester .\.github\skills\android-emulator\owned-emulator.Tests.ps1 -EnableExit"`.
+This is not #16's live helper verification.
+
 The #3 storage setup and screenshots used a manually launched, process/port-
 identified instance before integrating #13. Live helper verification remains
 tracked in #16; do not treat the storage evidence as a completed helper test.
@@ -64,7 +90,7 @@ $s = $emu.Serial
 ```
 
 - Owned means all of: the `emulator.exe` this session started (PID and start time) is alive; only it or its recorded `qemu-system-*` child (PID and creation time; created after the launcher started) listens on the serial's console and adb ports; and the first trimmed `emu avd name` line matches the AVD. A parent PID match alone is never trusted: Windows keeps stale parent PIDs and reuses PIDs.
-- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified, before the boot wait. It sends no adb command to the serial before the ports are owned, then waits for `sys.boot_completed` and checks the name. On any error or interruption it stops only the recorded processes.
+- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified, before the boot wait. It sends no adb command to the serial before the ports are owned, then checks the transport, waits for a successful `sys.boot_completed` result of exactly `1` and checks the name. On any error or interruption it stops only the recorded processes.
 - Parallel sessions can race for the same port or AVD. Expected but not yet observed (#12): the losing launch exits (AVD lock or busy port). Either way it never owns the ports, so `Start-OwnedEmulator` stops only its own recorded processes and throws without touching the serial. Retry with an AVD that is not running; the retry picks a newly checked free port.
 - Before app commands in a new shell, `Test-OwnedEmulator $emu` must return `True`; otherwise stop and start again.
 - `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; the helper passes both flags.
