@@ -34,7 +34,7 @@ contains source-loading UI and Compose/Room/intent tests on Robolectric
 (API 26, 27 and 35; API 36's Robolectric sandbox requires Java 21, unlike this JDK 17 build).
 The standalone reader supports justified paragraphs, selectable text, link
 callbacks/copying and CommonMark/GFM blocks. Reading state/navigation and reader
-chrome are implemented; real images remain a subsequent roadmap item.
+chrome and bounded offline raster images are implemented.
 
 CI runs the same full command in **Build** and the SDK-free check in
 **Core (SDK-free)**, with wrapper validation and SHA-pinned actions.
@@ -114,6 +114,20 @@ when it is exhausted MD Reader says so and keeps saved copies.
 links. If the provider declines permission, MD Reader reports it; an imported
 document's stored copy remains available. Local relative navigation is not
 implemented yet.
+
+Markdown PNG, JPEG and WebP images are saved separately in persistent storage
+after text opens. Relative images use the resolved download URL as their base.
+In **Sources**, check **N of M images offline** and use **Retry / refresh images**
+to retry missing images or update saved ones. A failed refresh keeps good saved
+images. Unsupported/missing images show alt text; SVG, GIF, HTML images and local
+relative image paths are not supported. Images never delay text/position restore
+and use fixed layout slots, so their arrival does not move the text.
+
+Limits: first 32 distinct targets, 2 MiB per image, 16 MiB per document; dimensions
+up to 16,384 per side and 32 megapixels, decoded to at most 512 by 512.
+The image store is capped at 64 MiB/512 entries and evicts oldest-published
+non-current copies, so older documents can become incomplete. Their completeness
+is recomputed on opening; missing copies refill when online.
 
 ## License
 

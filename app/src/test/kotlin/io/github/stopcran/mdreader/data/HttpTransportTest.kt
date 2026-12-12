@@ -100,7 +100,8 @@ class HttpTransportTest {
                 }
             }
             assertThrows(IOException::class.java) {
-                UrlConnectionTransport().get("http://127.0.0.1:${server.localPort}/doc.md", emptyMap())
+                UrlConnectionTransport(1024, "image/png")
+                    .get("http://127.0.0.1:${server.localPort}/doc.md", emptyMap())
             }
             response.get(10, TimeUnit.SECONDS)
         }

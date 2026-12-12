@@ -53,6 +53,7 @@ data class SourcesState(
     val missingSection: String? = null,
     // #8: a GitHub path that turned out to be a file, to be opened by an external handler once.
     val externalLink: String? = null,
+    val images: ImagesState = ImagesState(),
 )
 
 @Suppress("TooManyFunctions")
@@ -78,6 +79,10 @@ class SourcesViewModel internal constructor(
     private val mutableState = MutableStateFlow(SourcesState())
     val state = mutableState.asStateFlow()
     private var opening: Job? = null
+    private val images = DocumentImages(viewModelScope, {
+        require(application is MdReaderApplication) { "MD Reader application is required" }
+        application.images
+    }) { mutableState.value = mutableState.value.copy(images = it) }
     private var pending = Pending.LOAD
 
     /**
@@ -111,6 +116,10 @@ class SourcesViewModel internal constructor(
 
     /** Explicit opening (URL entry, recents, intent): starts a new navigation root. */
     fun open(url: String) = load(url, push = false)
+
+    fun retryImages() {
+        images.open(mutableState.value.document, refresh = true)
+    }
 
     /** In-app Markdown link: pushes a visit so Back returns to the current one. */
     fun follow(url: String) = load(url, push = true)
@@ -178,6 +187,7 @@ class SourcesViewModel internal constructor(
             withContext(writer) { readingState.saveSession(closed) }
             mutableState.value = mutableState.value.copy(document = null, session = closed, loading = false,
                 openingToken = null, initialFragment = null, initialPosition = null, missingSection = null)
+            images.open(null)
         }
     }
 
@@ -292,6 +302,7 @@ class SourcesViewModel internal constructor(
             val refreshed = withContext(Dispatchers.IO) { repository.refresh(document) }
             if (mutableState.value.document?.source?.identity == refreshed.source.identity) {
                 mutableState.value = mutableState.value.copy(document = refreshed)
+                images.open(refreshed)
             }
         }
     }
@@ -311,6 +322,7 @@ class SourcesViewModel internal constructor(
             if (saved == null) commitVisit(url, document, push = false, token = token)
             mutableState.value = mutableState.value.copy(document = document, loading = false,
                 permissionWarning = copy.permissionWarning)
+            images.open(document)
             updateRecents()
         }
     }
@@ -339,6 +351,7 @@ class SourcesViewModel internal constructor(
             initialFragment = visit.fragment.takeIf { visit.fragmentPending },
             initialPosition = visit.position, missingSection = null,
         )
+        images.open(document)
     }
 
     private fun reopen(url: String): OpenDocument = repository.cached(url) ?: repository.open(url)

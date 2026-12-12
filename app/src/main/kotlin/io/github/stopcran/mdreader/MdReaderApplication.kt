@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import io.github.stopcran.mdreader.data.DocumentDatabase
 import io.github.stopcran.mdreader.data.DocumentRepository
+import io.github.stopcran.mdreader.data.ImageStore
 import io.github.stopcran.mdreader.data.MIGRATION_1_2
 import io.github.stopcran.mdreader.data.PublicGitHubResolver
 import io.github.stopcran.mdreader.data.ReadingStateStore
@@ -21,4 +22,5 @@ class MdReaderApplication : Application() {
         DocumentRepository(database, File(filesDir, "documents"), http, PublicGitHubResolver(http))
     }
     val readingState by lazy { ReadingStateStore(database) }
+    val images by lazy { ImageStore(File(filesDir, "images")) }
 }

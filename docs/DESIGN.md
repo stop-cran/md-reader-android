@@ -84,8 +84,9 @@ content when input/identity changes. Its callback forwards the opaque source
 identity and original target; it never resolves or launches a URL.
 Paragraphs default to justified alignment (list text remains normally aligned);
 the hoisted Boolean is the setting hook for #7. Tables and code scroll
-horizontally; raw HTML is inert literal text, never HTML; images are placeholders
-and never fetch. The launcher sample is thin replaceable wiring.
+horizontally; raw HTML is inert literal text, never HTML. Images default to
+placeholders; the caller can supply a defaulted `imageContent` composable hook
+(D-010). The standalone reader never fetches. The launcher sample is thin replaceable wiring.
 Source opening, persistence/history, chrome and real images remain #5–#9.
 
 Long-document parsing is eager on a background dispatcher. UI composition is lazy
@@ -361,6 +362,54 @@ an unresolvable reason that is shown (never silently dropped).
   costs API requests for its ref/path verification, and a cancelled folder load
   finishes its in-flight requests; reducing both is follow-up work (#43). (#8)
 
+**D-011 Bounded offline raster images** — Image preparation is a separate,
+cancellable job after document display, never awaited by navigation or position
+restoration. Parse CommonMark image targets, including tables and nested
+containers; do not fetch raw HTML images. Resolve against the source's verified
+download URL with standard URI resolution (including a trailing-slash folder
+base), without changing document identity or interpreting GitHub refs again.
+Only HTTP(S), without credentials or invalid ports, is supported. HTTPS bases
+cannot embed HTTP images; redirects share the document transport's five-hop,
+no-downgrade, safe-scheme/authority checks and exact declared-length validation.
+Local relative images, SVG, GIF and animation are not supported; alt text remains
+visible for unsupported, missing or failed images. Absolute remote raster images
+in local documents are supported. (#9)
+
+The first 32 distinct original image targets are eligible (duplicates share a
+slot); the completeness denominator includes all distinct targets, including
+unsupported and over-limit ones. Automatic opening fills missing copies only;
+Sources shows "N of M images offline", individual errors, the count-limit notice,
+and Retry / refresh images. Retry refreshes eligible targets but keeps existing
+copies on any network, type, decode, size or publication failure. All saved copies
+are exposed before network attempts, so one missing image cannot hide later
+offline copies. A new document/text cancels old preparation; a late response is
+checked for cancellation before publication and cannot update a newer UI.
+
+Each response is streamed to at most 2 MiB, and must have both an allowed MIME
+type and matching decoder-detected PNG, JPEG or WebP type. Bounds are checked
+before decoding: each side at most 16,384 pixels and at most 32 megapixels.
+Power-of-two sampling bounds the decoded bitmap to 512 by 512 (at most 1 MiB
+ARGB); decoding and file reads run off the UI thread. Only visible lazy-block
+images are decoded for display. Every inline image reserves a fixed 120 by 80 sp
+slot before decoding; neither success nor failure changes block geometry, so
+image arrival cannot invalidate a restored block fraction. Large font sizes
+scale the slot as they do surrounding text; original intrinsic dimensions are
+not used for layout.
+
+Persistence is independent of Room: `filesDir/images` contains immutable UUID
+byte files and SHA-256-URL-keyed per-image manifests. Bytes are written and synced
+before rename; an `AtomicFile` manifest is written, synced and checked before old
+bytes are removed. A failed publication deletes unpublished bytes, not the
+previous pointed-to copy. Startup recovers legacy atomic backups and removes
+orphan/temporary files. Disk operations are serialized; network waits are not.
+Per-document accepted bytes are capped at 16 MiB. The whole store, including
+metadata and in-flight publication, is capped at 64 MiB and 512 entries, evicting
+oldest-published unpinned copies first; all eligible URLs of the current
+preparation are pinned. A replacement needs room for old and new copies together,
+otherwise it fails and retains the old one. Eviction can make older documents
+incomplete; their next open recomputes completeness and refills missing images
+when online. Removing recents does not remove image bytes. (#9)
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.
@@ -387,4 +436,3 @@ an unresolvable reason that is shown (never silently dropped).
   links built from validated names.
 
 <!-- Filled by later items. Planned areas, from REQUIREMENTS.md agreed refinements: -->
-<!-- TODO(#9): offline images. -->

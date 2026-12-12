@@ -7,6 +7,11 @@
     <string name="open_link">Open link: %1$s</string>
     <string name="copy_link">Copy link: %1$s</string>
     <string name="image_placeholder">Image: %1$s</string>
+    <string name="images_offline">%1$d of %2$d images offline</string>
+    <string name="images_retry">Retry / refresh images</string>
+    <string name="images_loading">Saving images…</string>
+    <string name="images_limit">Only the first %1$d distinct image targets are saved.</string>
+    <string name="image_failure">Image unavailable (%1$s): %2$s</string>
     <string name="sample_link">Link callback: %1$s</string>
     <string name="document_url">Document URL</string>
     <string name="open_url">Open</string>

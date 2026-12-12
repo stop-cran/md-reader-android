@@ -55,6 +55,7 @@ import io.github.stopcran.mdreader.ReaderTheme
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
 import io.github.stopcran.mdreader.core.reading.ReadingPosition
 import io.github.stopcran.mdreader.reader.MarkdownReader
+import io.github.stopcran.mdreader.reader.StoredReaderImage
 import java.text.DateFormat
 import java.util.Date
 
@@ -161,6 +162,7 @@ internal fun SourcesScreen(
     onTheme: (ReaderTheme) -> Unit = {},
     onJustify: (Boolean) -> Unit = {},
     linkText: (String) -> String = { it },
+    onRetryImages: () -> Unit = {},
 ) {
     var url by rememberSaveable { mutableStateOf("") }
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
@@ -212,7 +214,8 @@ internal fun SourcesScreen(
             }, {
                 showSources = false
                 onPick()
-            }, onFolder, onRemove, onClear, Modifier.fillMaxHeight(SOURCE_SHEET_HEIGHT).padding(16.dp))
+            }, onFolder, onRemove, onClear, Modifier.fillMaxHeight(SOURCE_SHEET_HEIGHT).padding(16.dp),
+                onRetryImages)
         }
     }
 }
@@ -243,12 +246,32 @@ private fun DocumentReading(
             onInitialTarget = onInitialTarget,
             onPositionChange = onPosition,
             linkText = linkText,
+            imageContent = { image -> StoredReaderImage(image, state.images.files[image.target]) },
         )
         if (state.error != null || state.permissionWarning || state.loading) {
             TextButton(onClick = onSources,
                 modifier = Modifier.align(Alignment.BottomCenter).heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.source_attention), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+@Composable
+internal fun ImageStatus(state: ImagesState, onRetry: () -> Unit) {
+    if (state.total == 0 && state.failures.isEmpty()) return
+    Column(Modifier.fillMaxWidth().heightIn(max = 160.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        if (state.total > 0) {
+            Text(stringResource(R.string.images_offline, state.files.size, state.total))
+            if (state.total > io.github.stopcran.mdreader.core.ImagePolicy.MAX_IMAGES) {
+                Text(stringResource(R.string.images_limit, io.github.stopcran.mdreader.core.ImagePolicy.MAX_IMAGES))
+            }
+        }
+        TextButton(onClick = onRetry, enabled = !state.loading) {
+            Text(stringResource(if (state.loading) R.string.images_loading else R.string.images_retry))
+        }
+        state.failures.forEach { (target, message) ->
+            Text(stringResource(R.string.image_failure, target, message), color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -273,9 +296,11 @@ private fun SourceList(
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryImages: () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize()) {
         SourceStatus(state)
+        ImageStatus(state.images, onRetryImages)
         LazyColumn(Modifier.weight(1f).testTag("source-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { SourceControls(url, onUrlChange, onOpen, onPick, onFolder) }

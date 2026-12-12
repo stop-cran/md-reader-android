@@ -1,0 +1,102 @@
+package io.github.stopcran.mdreader.sources
+
+import android.graphics.Bitmap
+import io.github.stopcran.mdreader.core.DocumentSource
+import io.github.stopcran.mdreader.core.ImagePolicy
+import io.github.stopcran.mdreader.data.HttpResult
+import io.github.stopcran.mdreader.data.HttpTransport
+import io.github.stopcran.mdreader.data.ImageStore
+import io.github.stopcran.mdreader.data.OpenDocument
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DocumentImagesTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun `failed retry keeps offline completeness and reports image error`() = runBlocking {
+        var fail = false
+        val bytes = png()
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            if (fail) throw IOException("offline")
+            HttpResult(200, bytes, "image/png", null, null)
+        })
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
+        val document = document("![image](image.png)")
+        loader.open(document)
+        val first = withTimeout(10_000) { done.await() }
+        fail = true
+        done = CompletableDeferred()
+        loader.open(document, refresh = true)
+        val second = withTimeout(10_000) { done.await() }
+        assertEquals(first.files, second.files)
+        assertEquals(1, second.failures.size)
+        assertEquals(1, second.total)
+    }
+
+    @Test
+    fun `distinct target count includes unsupported and over limit targets without fetching them`() = runBlocking {
+        val requests = AtomicInteger()
+        val bytes = png()
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            requests.incrementAndGet()
+            HttpResult(200, bytes, "image/png", null, null)
+        })
+        val done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
+        val text = "![unsafe](file:///secret)\n\n" +
+            (1..33).joinToString("\n\n") { "![image](image.png?$it)" } + "\n\n![again](image.png?1)"
+        loader.open(document(text))
+        val state = withTimeout(10_000) { done.await() }
+        assertEquals(34, state.total)
+        assertEquals(31, requests.get())
+        assertEquals(31, state.files.size)
+        assertEquals(setOf("file:///secret"), state.failures.keys)
+    }
+
+    @Test
+    fun `document byte budget reports incompleteness while text is immediately independent`() = runBlocking {
+        val bytes = png().copyOf(ImagePolicy.MAX_BYTES)
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            HttpResult(200, bytes, "image/png", null, null)
+        })
+        val done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
+        loader.open(document((1..10).joinToString("\n\n") { "![image](image.png?$it)" }))
+        val state = withTimeout(10_000) { done.await() }
+        assertEquals(8, state.files.size)
+        assertEquals(2, state.failures.size)
+        assertTrue(state.files.values.sumOf { it.size } <= ImagePolicy.DOCUMENT_BYTES)
+    }
+
+    private fun document(text: String): OpenDocument {
+        val base = "https://example.com/doc.md"
+        return OpenDocument(DocumentSource(base, base, base, null, "doc"), text, 0, true)
+    }
+
+    private fun png(): ByteArray {
+        val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        return ByteArrayOutputStream().use {
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            bitmap.recycle()
+            it.toByteArray()
+        }
+    }
+}

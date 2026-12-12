@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
                     onTheme = readerSettings::theme,
                     onJustify = readerSettings::justify,
                     linkText = sources::linkText,
+                    onRetryImages = sources::retryImages,
                 )
             }
         }
