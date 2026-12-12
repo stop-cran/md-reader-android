@@ -63,14 +63,20 @@ treated as approved. Do not retry that AVD expecting a longer boot wait to fix
 authorization.
 
 After proving port ownership, `Start-OwnedEmulator` polls the exact serial's
-transport state. `unauthorized` fails immediately with owner-assisted setup
-remediation, not a boot timeout or a successful boot. Failure stops only this
-launch's recorded processes, so the helper does not leave a window running for
-approval: coordinate an owner-assisted setup separately, then retry with
-authorized userdata. Missing/offline transports still use the bounded boot wait.
-Run the mock-only regression suite without launching an emulator (verified with
-PowerShell 7 and the installed Pester 3.4):
-`pwsh -NoProfile -Command "Invoke-Pester .\.github\skills\android-emulator\owned-emulator.Tests.ps1 -EnableExit"`.
+transport state. Three consecutive `unauthorized` readings (about 4 seconds), or
+`unauthorized` at the boot deadline, fail fast with owner-assisted setup
+remediation, not a boot timeout or a successful boot; a transient reading that
+turns into `device` continues the boot. Failure stops only this launch's
+recorded processes, so the helper never leaves a window open for approval.
+Owner-assisted setup is a separate, coordinated step outside the helper: the
+owner launches that AVD in a visible window, verifies the displayed host-key
+fingerprint, ticks **Always allow from this computer**, taps **Allow** and
+closes the emulator. Then retry the helper with that now-authorized userdata.
+Missing/offline transports still use the bounded boot wait.
+Run the mock-only regression suite without launching an emulator. The tests use
+Pester 3 syntax (`Should Be`), so pin that version (verified with PowerShell 7
+and Pester 3.4):
+`pwsh -NoProfile -Command "Import-Module Pester -MaximumVersion 3.99; Invoke-Pester .\.github\skills\android-emulator\owned-emulator.Tests.ps1 -EnableExit"`.
 This is not #16's live helper verification.
 
 The #3 storage setup and screenshots used a manually launched, process/port-

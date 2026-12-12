@@ -74,18 +74,33 @@ Describe 'Owned emulator boot diagnostics' {
         }
     }
 
-    It 'fails immediately on unauthorized and cleans up only the launch record' {
+    It 'fails on persistent unauthorized without boot probing and cleans up only the launch record' {
         $script:transportStates = @('unauthorized')
-        $script:clockStepSec = 601
         { Start-OwnedEmulator -Avd FreshPlayStore -RecordPath 'unused.json' -BootTimeoutSec 600 } |
             Should Throw 'ADB transport unauthorized'
         $script:bootCalls | Should Be 0
         $script:cleanupCalls.Count | Should Be 1
         $script:cleanupCalls[0].Pid | Should Be 1234
         $script:cleanupCalls[0].Avd | Should Be 'FreshPlayStore'
-        ($script:adbCalls -join ',') | Should Be 'devices'
-        Assert-MockCalled Start-Sleep -Times 0 -Exactly -Scope It
+        ($script:adbCalls -join ',') | Should Be 'devices,devices,devices'
+        Assert-MockCalled Start-Sleep -Times 2 -Exactly -Scope It
         Assert-MockCalled Test-OwnedEmulator -Times 0 -Exactly -Scope It
+    }
+
+    It 'treats a transient unauthorized reading followed by device as authorized' {
+        $script:transportStates = @('unauthorized', 'unauthorized', 'device')
+        $result = Start-OwnedEmulator -Avd Authorized -RecordPath 'unused.json'
+        $result.Serial | Should Be 'emulator-5554'
+        $script:bootCalls | Should Be 1
+        $script:cleanupCalls.Count | Should Be 0
+    }
+
+    It 'reports unauthorized rather than a boot timeout when the deadline passes first' {
+        $script:transportStates = @('unauthorized')
+        { Start-OwnedEmulator -Avd FreshPlayStore -RecordPath 'unused.json' -BootTimeoutSec -1 } |
+            Should Throw 'ADB transport unauthorized'
+        ($script:adbCalls -join ',') | Should Be 'devices'
+        $script:cleanupCalls.Count | Should Be 1
     }
 
     It 'waits through missing and offline transports then checks boot and ownership' {
@@ -112,7 +127,7 @@ Describe 'Owned emulator boot diagnostics' {
             Should Throw 'one-time owner approval'
         $script:bootCalls | Should Be 0
         $script:cleanupCalls.Count | Should Be 1
-        Assert-MockCalled Start-Sleep -Times 1 -Exactly -Scope It
+        Assert-MockCalled Start-Sleep -Times 3 -Exactly -Scope It
     }
 
     It 'cleans up the recorded launch if querying adb inventory fails' {

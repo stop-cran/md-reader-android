@@ -139,9 +139,12 @@ function Start-OwnedEmulator {
             if ((Get-Date) -gt $deadline) { & $fail 'ports not owned before timeout' }
             Start-Sleep 2
         }
+        $unauthorizedPolls = 0
         while ($true) {
             $state = Get-AdbTransportState $emulator.Serial
-            if ($state -ceq 'unauthorized') {
+            # A single reading can be transient while adbd starts; require consecutive polls.
+            if ($state -ceq 'unauthorized') { $unauthorizedPolls++ } else { $unauthorizedPolls = 0 }
+            if ($unauthorizedPolls -ge 3 -or ($unauthorizedPolls -gt 0 -and (Get-Date) -gt $deadline)) {
                 throw ("ADB transport unauthorized for $($emulator.Serial) (AVD $Avd); boot readiness is not proven. " +
                     "Fresh secure Play Store userdata requires one-time owner approval of 'Allow USB debugging?' " +
                     "after verifying the host key fingerprint. Prefer a known-authorized AVD that is not running. " +
@@ -156,7 +159,7 @@ function Start-OwnedEmulator {
             if ((Get-Date) -gt $deadline) {
                 throw "Emulator $($emulator.Serial) (AVD $Avd) boot timeout after ${BootTimeoutSec}s; last adb transport: $state; boot probe: $($boot -join ' '). Boot readiness is not proven."
             }
-            Start-Sleep 5
+            Start-Sleep $(if ($unauthorizedPolls -gt 0) { 2 } else { 5 })
         }
         Register-OwnedEmulatorChild $emulator
         if (-not (Test-OwnedEmulator $emulator)) { throw "Emulator ownership check failed after boot for $($emulator.Serial); stopping only this session's recorded processes." }

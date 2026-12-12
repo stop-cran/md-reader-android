@@ -486,8 +486,8 @@ the only evidence.
 - Expected: identify unauthorized transport separately and fail promptly without claiming boot success or bypassing authentication; retain recorded-process-only cleanup.
 - Proposed: classify the exact serial from adb inventory, reject `unauthorized` before boot probing, document owner-assisted authorization and known-authorized userdata, and add mock-only regression tests.
 - Evidence: https://github.com/stop-cran/md-reader-android/issues/25; `owned-emulator.Tests.ps1` exercises unauthorized, missing/offline, inventory failure, boot-probe failures and launch-record cleanup without an emulator.
-- Owner decision: pending for final substantive changes. #25 records the owner's narrower decision to reuse the already-authorized `MdReader_API35` for #5 rather than approve fresh userdata; do not infer final publication approval from the coordinator assignment.
-- Outcome: applied in the proposed #25 branch (`.github/skills/android-emulator/owned-emulator.ps1`, `SKILL.md` and `owned-emulator.Tests.ps1`); publication awaits independent reviews and owner approval. No auth setting, key or AVD userdata changed.
+- Owner decision: pending for final substantive changes. #25's issue body records the owner's narrower decision (2026-12-12), relayed through the coordinator session rather than posted by stop-cran on GitHub, to reuse the already-authorized `MdReader_API35` for #5 instead of approving fresh userdata; do not infer final publication approval from that relay or the coordinator assignment.
+- Outcome: not applied (pending) — proposed in the #25 branch (`.github/skills/android-emulator/owned-emulator.ps1`, `SKILL.md` and `owned-emulator.Tests.ps1`); publication awaits independent reviews, owner approval and merge. No auth setting, key or AVD userdata changed.
 - Later effect (later_effect): unknown; mock regression evidence is not a subsequent real authorization/setup run or #16 live verification.
 
 [batch]: https://github.com/stop-cran/md-reader-android/issues/23
