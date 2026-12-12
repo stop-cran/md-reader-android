@@ -67,6 +67,8 @@ class ImageDirectorySyncTest {
     }
 }
 
+// Robolectric instantiates shadow classes, so this static-only shadow keeps a public constructor.
+@Suppress("UtilityClassWithPublicConstructor")
 @Implements(Os::class)
 class DirectorySyncOs {
     companion object {

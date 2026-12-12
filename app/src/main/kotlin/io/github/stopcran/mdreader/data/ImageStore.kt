@@ -167,8 +167,6 @@ class ImageStore(
     private fun delete(file: File) {
         if (file.exists() && !file.delete()) throw IOException("Cannot remove image store file")
     }
-    private fun key(url: String) = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
 
     private companion object {
         const val POINTER_BYTES = 128
@@ -176,6 +174,9 @@ class ImageStore(
         const val TRANSFER_TIMEOUT_MS = 60_000L
     }
 }
+
+private fun key(url: String) = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+    .joinToString("") { "%02x".format(it) }
 
 internal fun syncImageDirectory(directory: File) {
     val descriptor = try {
