@@ -18,15 +18,11 @@ class ReaderSettingsViewModel(application: Application) : AndroidViewModel(appli
     private val preferences = application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE)
     private val writer = Dispatchers.IO.limitedParallelism(1)
 
-    // Null until the background read finishes; the UI waits for it so the first frame uses the saved theme.
-    private val mutableSettings = MutableStateFlow<ReaderSettings?>(null)
+    // Read synchronously (two small keys) so the first frame, and its Back handlers, use the saved settings.
+    private val mutableSettings = MutableStateFlow(read())
     val settings = mutableSettings.asStateFlow()
     private val mutableError = MutableStateFlow<IOException?>(null)
     val error = mutableError.asStateFlow()
-
-    init {
-        viewModelScope.launch(writer) { mutableSettings.value = read() }
-    }
 
     private fun read(): ReaderSettings {
         val all = preferences.all
@@ -45,7 +41,7 @@ class ReaderSettingsViewModel(application: Application) : AndroidViewModel(appli
 
     private fun update(change: (ReaderSettings) -> ReaderSettings) {
         viewModelScope.launch(writer) {
-            val next = change(mutableSettings.value ?: read())
+            val next = change(mutableSettings.value)
             if (preferences.edit().putString("theme", next.theme.name).putBoolean("justify", next.justify).commit()) {
                 mutableSettings.value = next
             } else {

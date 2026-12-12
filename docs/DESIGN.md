@@ -263,8 +263,9 @@ The scrollable drawer contains heading levels/TOC, slider, editable source line
 and percentage, System/Light/Dark theme, justified/left paragraph alignment,
 recents and URL/file actions. Drawer metadata is parsed off the main thread on
 first drawer use and cached per document text, so reopening does not re-parse;
-a text change cancels the pending parse coroutine (the parser itself is not
-interruptible, so at most one superseded parse finishes and is discarded).
+a text change cancels the pending parse coroutine. The parser itself is not
+interruptible: superseded parses run to completion on the background dispatcher
+(several may overlap after rapid refreshes) and their results are discarded.
 Parse failures are logged and shown. TOC jumps to the heading block
 directly (including empty slugs); go-to uses `ReadingPositions.atLine` or
 `atFraction`, displays `lineOf`/`fractionOf`, and reuses the reader's internal
@@ -278,8 +279,9 @@ current visit; recents and URL/file actions remain explicit new roots.
 Reject out-of-range/malformed line/percentage input visibly, without navigation.
 
 System theme and justified paragraphs are defaults. Settings use application
-preferences, read synchronously when the settings owner is created so the first
-frame uses the saved theme; unknown or wrongly typed values fall back to
+preferences, read synchronously on the main thread when the settings owner is
+created (two small keys), so the first frame and its Back handlers use the saved
+theme with no loading gap; unknown or wrongly typed values fall back to
 defaults. Writes are ordered in the background and published only after a
 successful commit; write failure is logged and reported through source operation
 details. Both settings survive activity/process recreation. Theme follows the

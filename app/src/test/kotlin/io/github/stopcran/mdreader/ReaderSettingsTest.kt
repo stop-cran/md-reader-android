@@ -4,9 +4,6 @@ import android.app.Application
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,15 +35,14 @@ class ReaderSettingsTest {
     }
 
     @Test
-    fun `first published settings are the saved ones, never the defaults first`() {
+    fun `saved settings are available when the owner is created, without waiting`() {
         val application = RuntimeEnvironment.getApplication()
         application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE).edit()
             .clear().putString("theme", ReaderTheme.DARK.name).putBoolean("justify", false).commit()
         val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val model = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
             .get(ReaderSettingsViewModel::class.java)
-        val first = runBlocking { withTimeout(5_000) { model.settings.first { it != null } } }
-        assertEquals(ReaderSettings(ReaderTheme.DARK, false), first)
+        assertEquals(ReaderSettings(ReaderTheme.DARK, false), model.settings.value)
         owner.viewModelStore.clear()
     }
 
@@ -61,11 +57,11 @@ class ReaderSettingsTest {
         preferences.edit().clear().commit()
     }
 
-    private fun load(application: Application): ReaderSettings? {
+    private fun load(application: Application): ReaderSettings {
         val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val model = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
             .get(ReaderSettingsViewModel::class.java)
-        val settings = runBlocking { withTimeout(5_000) { model.settings.first { it != null } } }
+        val settings = model.settings.value
         owner.viewModelStore.clear()
         return settings
     }

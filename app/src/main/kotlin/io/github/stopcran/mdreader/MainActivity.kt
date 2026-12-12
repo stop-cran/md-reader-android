@@ -51,8 +51,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val loaded by readerSettings.settings.collectAsStateWithLifecycle()
-            val settings = loaded ?: return@setContent
+            val settings by readerSettings.settings.collectAsStateWithLifecycle()
             val settingsError by readerSettings.error.collectAsStateWithLifecycle()
             val state by sources.state.collectAsStateWithLifecycle()
             LaunchedEffect(settingsError) {
