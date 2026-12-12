@@ -79,7 +79,12 @@ class SourcesScreenTest {
         rule.waitUntil(5000) {
             rule.onAllNodesWithText("Section “gone” was not found.").fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Section “gone” was not found.").assertIsDisplayed()
+        val notice = rule.onNodeWithText("Section “gone” was not found.")
+        notice.assertIsDisplayed()
+        val node = notice.fetchSemanticsNode()
+        val visible = node.boundsInRoot
+        assertTrue("Notice clipped bounds $visible vs laid-out size ${node.size}",
+            !visible.isEmpty && visible.width >= node.size.width - 1f && visible.height >= node.size.height - 1f)
     }
 
     @Test
