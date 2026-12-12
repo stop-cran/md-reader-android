@@ -5,6 +5,13 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.DisposableEffect
+import android.view.View
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -118,6 +125,78 @@ class SourcesScreenTest {
         }
         rule.runOnIdle { dispatcher!!.onBackPressed() }
         rule.runOnIdle { assertEquals(2, forwarded) }
+    }
+
+    /**
+     * Shows a loading screen over a stand-in system handler, lets a predictive gesture end on home (so the composed
+     * `enabled` is false), optionally shows a document again, then delivers Back, whose [onBack] always declines
+     * after running [duringBack]. Returns how many Backs reached the stand-in system handler.
+     */
+    private fun forwardedAfterUnhandledBack(
+        lifecycleOwner: LifecycleOwner? = null,
+        documentShownAgain: Boolean = false,
+        duringBack: (View) -> Unit = {},
+    ): Int {
+        var state by mutableStateOf(SourcesState(loading = true))
+        var dispatcher: OnBackPressedDispatcher? = null
+        var view: View? = null
+        var forwarded = 0
+        rule.setContent {
+            val owner = requireNotNull(LocalOnBackPressedDispatcherOwner.current)
+            dispatcher = owner.onBackPressedDispatcher
+            view = LocalView.current
+            // Stays registered after disposal, like the system default.
+            DisposableEffect(owner) {
+                owner.onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() { forwarded++ }
+                })
+                onDispose {}
+            }
+            CompositionLocalProvider(LocalLifecycleOwner provides (lifecycleOwner ?: LocalLifecycleOwner.current)) {
+                MdReaderTheme {
+                    SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = { duringBack(view!!); false })
+                }
+            }
+        }
+        rule.runOnIdle {
+            dispatcher!!.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT))
+            state = SourcesState()
+        }
+        if (documentShownAgain) {
+            val source = DocumentSource("web:again", "https://example.com/doc.md",
+                "https://example.com/doc.md", null, "doc.md")
+            rule.runOnIdle { state = SourcesState(document = OpenDocument(source, "# Again", 0L, true)) }
+        }
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        return rule.runOnIdle { forwarded }
+    }
+
+    @Test
+    fun `the probe forwards an unhandled Back when no guard applies`() {
+        assertEquals(1, forwardedAfterUnhandledBack())
+    }
+
+    @Test
+    fun `the posted forward is skipped once the handler is no longer registered`() {
+        // Disposing the composition runs the handler's onDispose synchronously, before the posted forward runs.
+        assertEquals(0, forwardedAfterUnhandledBack { (it.parent as AbstractComposeView).disposeComposition() })
+    }
+
+    @Test
+    fun `the posted forward is skipped while the lifecycle is below STARTED`() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+        }
+        assertEquals(0, forwardedAfterUnhandledBack(owner) {
+            (owner.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.CREATED
+        })
+    }
+
+    @Test
+    fun `the posted forward is skipped when the composed state shows a document again`() {
+        assertEquals(0, forwardedAfterUnhandledBack(documentShownAgain = true))
     }
 
     @Test

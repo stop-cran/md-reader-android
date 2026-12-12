@@ -180,8 +180,10 @@ replaced push or close whose write already landed is overwritten. The displayed
 stack is re-persisted only once a stack was shown (or the restore found none):
 a cancelled or replaced start-up restore, including loads replacing each other
 before anything is shown, keeps the persisted stack. (If such a load had already
-written its own new-root stack before it was itself replaced, that explicitly
-opened stack stays persisted.) A pending root close, or a
+written its own new-root stack before it was itself replaced or cancelled, that
+explicitly opened stack stays persisted.) Back during a start-up restore cancels
+the restore and stays in the app on the home screen (owner decision); the next
+Back leaves the app. A pending root close, or a
 pending return to an earlier visit of the same document, is not cancelled by a
 repeated Back, so pressing Back twice to leave stays closed. Back
 that reaches the home screen (a predictive gesture started while a start-up
@@ -189,8 +191,9 @@ restore was loading is still delivered after the handler is disabled) is not
 consumed: it is forwarded, on the next main-loop turn, to the next Back handler,
 normally the system default, so the gesture leaves the app as on any home screen.
 The forward is skipped if the callback was removed, its owner is below STARTED
-or a document re-enabled it meanwhile; the callback then re-reads its enabled
-state itself rather than waiting for a recomposition.
+or the last composed `enabled` value is true again (a document was shown
+meanwhile); the callback then restores its own enabled flag from that last
+composed value rather than waiting for the next recomposition.
 In-document link pushes, returns to an earlier visit of the same document and
 closes keep the displayed document's attention and permission notices and show
 no progress indicator. The stack is
