@@ -23,4 +23,3 @@ Entry format: **D-NNN Title** — Decision. Why. Invariants it creates (testable
 <!-- TODO(#7): edge drawer vs Back gesture region; theme; go-to mapping. -->
 <!-- TODO(#8): GitHub URL/link resolution and folder listings. -->
 <!-- TODO(#9): offline images. -->
-
