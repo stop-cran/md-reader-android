@@ -1,0 +1,148 @@
+package io.github.stopcran.mdreader.sources
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.stopcran.mdreader.data.DocumentRecord
+import io.github.stopcran.mdreader.data.OpenDocument
+import io.github.stopcran.mdreader.MdReaderApplication
+import java.io.IOException
+import java.net.URISyntaxException
+import android.database.sqlite.SQLiteException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class SourcesState(
+    val document: OpenDocument? = null,
+    val recents: List<DocumentRecord> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val permissionWarning: Boolean = false,
+    val folderGranted: Boolean = false,
+)
+
+class SourcesViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository get() = getApplication<MdReaderApplication>().documents
+    private val local = LocalDocuments(application.contentResolver)
+    private val mutableState = MutableStateFlow(SourcesState())
+    val state = mutableState.asStateFlow()
+    private var opening: Job? = null
+
+    init {
+        operate { updateRecents() }
+    }
+
+    fun accept(intent: Intent) {
+        try {
+            when (val request = SourceIntents.request(intent)) {
+                is SourceRequest.Web -> open(request.url)
+                is SourceRequest.Local -> openLocal(request)
+                null -> Unit
+            }
+        } catch (failure: IllegalArgumentException) {
+            report(failure)
+        } catch (failure: IllegalStateException) {
+            report(failure)
+        } catch (failure: URISyntaxException) {
+            report(failure)
+        }
+    }
+
+    fun open(url: String) {
+        startOpening {
+            val document = withContext(Dispatchers.IO) { repository.open(url) }
+            mutableState.value = mutableState.value.copy(document = document, loading = false)
+            updateRecents()
+            if (document.stored) {
+                val refreshed = withContext(Dispatchers.IO) { repository.refresh(document) }
+                mutableState.value = mutableState.value.copy(document = refreshed)
+            }
+        }
+    }
+
+    fun removeRecent(identity: String) {
+        operate {
+            withContext(Dispatchers.IO) { repository.removeRecent(identity) }
+            updateRecents()
+        }
+    }
+
+    fun clearRecents() {
+        operate {
+            withContext(Dispatchers.IO) { repository.clearRecents() }
+            updateRecents()
+        }
+    }
+
+    fun folder(uri: Uri, flags: Int) {
+        operate {
+            val persisted = withContext(Dispatchers.IO) { local.persist(uri, flags) }
+            if (persisted) withContext(Dispatchers.IO) { repository.rememberFolder(uri.toString()) }
+            mutableState.value = mutableState.value.copy(permissionWarning = !persisted, folderGranted = persisted)
+        }
+    }
+
+    private fun openLocal(request: SourceRequest.Local) {
+        startOpening {
+            val saved = withContext(Dispatchers.IO) { repository.cached(request.uri.toString()) }
+            if (saved != null) {
+                mutableState.value = mutableState.value.copy(document = saved, loading = false)
+                updateRecents()
+            }
+            val copy = withContext(Dispatchers.IO) { local.read(request.uri, request.flags) }
+            val document = withContext(Dispatchers.IO) {
+                repository.importLocal(request.uri.toString(), copy.title, copy.bytes, copy.mime)
+            }
+            mutableState.value = mutableState.value.copy(document = document, loading = false,
+                permissionWarning = copy.permissionWarning)
+            updateRecents()
+        }
+    }
+
+    private fun startOpening(block: suspend () -> Unit) {
+        opening?.cancel()
+        mutableState.value = mutableState.value.copy(document = null, loading = true, error = null,
+            permissionWarning = false)
+        opening = operate(block)
+    }
+
+    private fun operate(block: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: IOException) {
+            report(failure)
+        } catch (failure: IllegalArgumentException) {
+            report(failure)
+        } catch (failure: IllegalStateException) {
+            report(failure)
+        } catch (failure: SecurityException) {
+            report(failure)
+        } catch (failure: SQLiteException) {
+            report(failure)
+        } catch (failure: URISyntaxException) {
+            report(failure)
+        }
+    }
+
+    private suspend fun updateRecents() {
+        val recents = withContext(Dispatchers.IO) { repository.recents() }
+        mutableState.value = mutableState.value.copy(recents = recents)
+    }
+
+    private fun report(failure: Exception) {
+        Log.w("MDReader", "Document operation failed", failure)
+        mutableState.value = mutableState.value.copy(
+            loading = false, error = failure.message ?: failure.javaClass.simpleName,
+        )
+    }
+}

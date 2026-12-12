@@ -8,4 +8,15 @@
     <string name="copy_link">Copy link: %1$s</string>
     <string name="image_placeholder">Image: %1$s</string>
     <string name="sample_link">Link callback: %1$s</string>
+    <string name="document_url">Document URL</string>
+    <string name="open_url">Open</string>
+    <string name="pick_document">File</string>
+    <string name="pick_folder">Folder</string>
+    <string name="source_error">Could not complete document operation: %1$s</string>
+    <string name="permission_warning">This provider did not allow persistent access. The saved document remains available offline; reopening local links may require picking the folder again.</string>
+    <string name="folder_saved">Folder access saved. Relative-link navigation is coming in a later update.</string>
+    <string name="offline_copy">Offline copy from %1$s</string>
+    <string name="recent_documents">Recently opened</string>
+    <string name="clear_history">Clear history</string>
+    <string name="remove_recent">Remove</string>
 </resources>

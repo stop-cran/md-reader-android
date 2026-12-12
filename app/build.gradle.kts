@@ -97,3 +97,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.compose.ui.test.junit4)
 }
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}

@@ -30,11 +30,30 @@ the checksum-pinned wrapper; dependencies are in `gradle/libs.versions.toml`.
 
 The second command configures only the pure Kotlin/JVM `:core` module and needs
 no Android SDK. Its check rejects Android dependencies and imports. `:app`
-contains a bundled Markdown reader sample and Compose UI tests on Robolectric
+contains source-loading UI and Compose/Room/intent tests on Robolectric
 (API 26, 27 and 35; API 36's Robolectric sandbox requires Java 21, unlike this JDK 17 build).
 The standalone reader supports justified paragraphs, selectable text, link
-callbacks/copying and CommonMark/GFM blocks. Document sources, persistence,
-navigation, reader chrome and real images remain subsequent roadmap items.
+callbacks/copying and CommonMark/GFM blocks. Reading state/navigation, reader
+chrome and real images remain subsequent roadmap items.
+
+## Opening documents
+
+Enter an HTTP(S) Markdown URL, use **File** for `.md`/`.markdown` documents,
+or share a URL from your browser to MD Reader. Public GitHub blob/raw links
+are supported, including verified slash-containing refs. Android may send
+unverified web links to the browser instead of MD Reader; **Share** is the
+dependable entry point.
+
+Opened bytes and metadata are stored persistently, not in Android's cache.
+Reopen from **Recently opened** without a connection; a dated offline-copy
+notice stays visible if refresh fails. **Remove** and **Clear history** only
+remove recent-history entries, not saved documents. Documents are limited to
+10 MiB and UTF-8 text (UTF-8 BOM accepted); HTML and binary responses are rejected.
+
+**Folder** requests optional persistent provider access for future relative
+links. If the provider declines permission, MD Reader reports it; an imported
+document's stored copy remains available. GitHub folder listings, local relative
+navigation and offline images are not implemented by the sources/store item.
 
 CI runs the same full command in **Build** and the SDK-free check in
 **Core (SDK-free)**, with wrapper validation and SHA-pinned actions.

@@ -91,6 +91,10 @@ https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 
 **D-005 Practice-grounded guidance track** — Guidance improvements come from real-use evidence (in-task lessons, reviews and task-specific post-merge reflection) and run on a track separate from product delivery. Why: preserve real-use evidence without delaying product PRs or growing always-loaded context. Rules live in one place each: [lesson policy](skill-lessons.md#triage-and-follow-up), [review contract](review-agents.md#substantive-guidance-changes), [coordinator skill](../.github/skills/coordinator/SKILL.md). (#19)
 
+**D-006 Source identity and durable offline documents** — Pure core logic classifies sources and separates identity, download URL and initial fragment. Public GitHub blob/raw forms share owner/repository/ref/path identity; owner/repository are case-insensitive, ref/path are not. Slash refs require a unique verified commit-and-file split from GitHub's API, not a guessed prefix. Encoded path separators stay within their source segments; explicitly encoded refs do not create unchecked ambiguous aliases. Room persists source aliases so a previously resolved source can reopen without the API. Bytes live in `filesDir/documents`, with UUID filenames and metadata in Room; fully validated bytes are written and synced before a transaction changes the metadata pointer. An application-scoped repository serializes publication and recent-history operations, not network waits: a refresh cannot block stored opens, replace a newer published version or revive cleared history. Obsolete/unpublished files are cleaned on initialization. This preserves the previous document on download, validation or transaction failure. (#5)
+
+**D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid 200 replaces bytes; 304 retains bytes and advances freshness. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages, malformed encoding and binary controls. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; relative navigation, listings, reading position and images remain later items. (#5)
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.
@@ -105,7 +109,6 @@ https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 - Selection is block-local and begins on long-press, not quick double-tap.
 
 <!-- Filled by later items. Planned areas, from REQUIREMENTS.md agreed refinements: -->
-<!-- TODO(#5): document identity and persistent offline store. -->
 <!-- TODO(#6): reading position model and navigation history persistence. -->
 <!-- TODO(#7): edge drawer vs Back gesture region; theme; go-to mapping. -->
 <!-- TODO(#8): GitHub URL/link resolution and folder listings. -->

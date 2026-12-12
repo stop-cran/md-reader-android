@@ -1,0 +1,38 @@
+package io.github.stopcran.mdreader.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class PublicGitHubResolverTest {
+    @Test
+    fun `resolves slash ref by verified commit and file responses`() {
+        val resolver = PublicGitHubResolver(HttpTransport { url, _ ->
+            when {
+                url.endsWith("/commits/feature%2Freader") -> result(200, "{}")
+                url.endsWith("/contents/readme.md?ref=feature%2Freader") -> result(200, """{"type":"file"}""")
+                else -> result(404, "")
+            }
+        })
+        val location = resolver.resolve("o", "r", listOf("feature", "reader", "readme.md"))
+        assertEquals("feature/reader", location.ref)
+        assertEquals("readme.md", location.path)
+    }
+
+    @Test
+    fun `two valid splits and rate limits fail instead of guessing`() {
+        val ambiguous = PublicGitHubResolver(HttpTransport { url, _ ->
+            result(200, if (url.contains("/contents/")) """{"type":"file"}""" else "{}")
+        })
+        assertThrows(IllegalArgumentException::class.java) {
+            ambiguous.resolve("o", "r", listOf("a", "b", "readme.md"))
+        }
+        val rateLimited = PublicGitHubResolver(HttpTransport { _, _ -> result(403, "") })
+        assertThrows(IllegalArgumentException::class.java) {
+            rateLimited.resolve("o", "r", listOf("main", "readme.md"))
+        }
+    }
+
+    private fun result(status: Int, text: String) =
+        HttpResult(status, text.toByteArray(), "application/json", null, null)
+}
