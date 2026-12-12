@@ -102,7 +102,7 @@ the only evidence.
     - Run 2, a staged sequential loser: a fresh boot returned `emulator-5554` (launcher 24412, qemu 7944) after 163 s. After that boot, inventory was replaced with an empty list in this probe process only, so a second same-AVD launch got past preflight. It took the next free port, `emulator-5556` (launcher 22944, qemu 25472), exited on the AVD lock after 13 s, and the helper threw "emulator process exited". It sent no adb command to either serial and left no loser process or listener. The first instance kept ownership and boot_completed=1. After `Stop-OwnedEmulator`, `adb devices` was empty and ports 5554-5557 were free. Two of the emulator's own `emulator -kill 7944 -sleep 20` watchdogs exited by themselves.
     - Procedure gap in runs 1 and 2: each probe checked for no emulator process and an empty `adb devices` only before its first start. Free RAM (about 2.9 GB) was read once, outside the probes. Run 2's loser start had neither check, because its inventory was deliberately replaced. The coordinator requires both checks before every start, so run 3 repeated run 2 with them scripted.
     - Run 3, run 2 repeated with checks before each start: before the winner, 4864 MB was free and `adb devices` was empty. The winner returned `emulator-5554` (launcher 23120, qemu 23908) after 87 s. Before the loser, 2649 MB was free and `adb devices` listed only `emulator-5554`. The loser `emulator-5556` (launcher 22956, qemu 1600) exited on the AVD lock after 12 s, sent no adb command and left no process or listener. The winner stayed owned with `sys.boot_completed`=1. After `Stop-OwnedEmulator`, `adb devices` was empty, the recorded processes were absent and ports 5554-5557 had no listeners. Two `emulator -kill 23908 -sleep 20` watchdogs then exited by themselves; 5427 MB was free. Start and stop PIDs were reported to the coordinator. Each attempt used a new GUID record directory. Process, listener and adb absence were checked directly, not with #32's exact cleanup-check script.
-    - Not run live: a simultaneous same-port/same-AVD race; unauthorized transport, debounce and its cleanup (needs owner-authorized unapproved userdata; tracked in [#41][issue-41], owner deferral pending); Ctrl+C before the first save (in-process cancellation probe and mocks); the port-ownership rechecks and cleanup-time record errors (mocks).
+    - Not run live: a simultaneous same-port/same-AVD race; unauthorized transport, debounce and its cleanup (needs owner-authorized unapproved userdata; deferred by the owner to [#41][issue-41] ([decision][issue-16-defer-41]); unverified live); Ctrl+C before the first save (in-process cancellation probe and mocks); the port-ownership rechecks and cleanup-time record errors (mocks).
     - Owner decision for the #16 helper and SKILL changes: pending owner approval of the reviewed snapshot. Outcome: not applied (pending reviews, owner approval and merge).
 
 ### L-002 Coordinator reflection and separate guidance track (2026-12-12)
@@ -443,7 +443,7 @@ the only evidence.
 - Outcome: not applied (deferred to #25) — separate helper issue, record only.
 - Later effect (later_effect): unknown; no raw-state reproduction in #23.
   - 2026-12-12, #25: helper change proposed in PR #29 and recorded as L-040; mock-only evidence, still no raw-state reproduction on a live emulator.
-  - 2026-12-12, #16: live runs used only the known-authorized `MdReader_API35`; raw `unauthorized` was still not reproduced live. Tracked in [#41][issue-41]; owner deferral pending.
+  - 2026-12-12, #16: live runs used only the known-authorized `MdReader_API35`; raw `unauthorized` was still not reproduced live. Deferred by the owner to [#41][issue-41] ([decision][issue-16-defer-41]); unverified live.
 
 ### L-035 Plan an owner touchpoint for Chrome first-run consent (2026-12-12)
 - Skill/file: `android-emulator`, live Share and Inspect and drive.
@@ -504,7 +504,7 @@ the only evidence.
 - Owner decision: pending for final substantive changes. #25's issue body records the owner's narrower decision (2026-12-12), relayed through the coordinator session rather than posted by stop-cran on GitHub, to reuse the already-authorized `MdReader_API35` for #5 instead of approving fresh userdata; do not infer final publication approval from that relay or the coordinator assignment.
 - Outcome: not applied (pending) — proposed in the #25 branch (`.github/skills/android-emulator/owned-emulator.ps1`, `SKILL.md` and `owned-emulator.Tests.ps1`); publication awaits independent reviews, owner approval and merge. No auth setting, key or AVD userdata changed.
 - Later effect (later_effect): unknown; mock regression evidence is not a subsequent real authorization/setup run or #16 live verification.
-  - 2026-12-12, #16: PR #29 merged as `9176276`, so the change is in main. #16's live helper runs (L-001) used authorized userdata and did not reach the unauthorized path; its live verification is tracked in [#41][issue-41] with owner deferral pending. #16 added a source-derived fingerprint command to the owner setup step (not compared with a live dialog). The record-only Outcome above is left as history.
+  - 2026-12-12, #16: PR #29 merged as `9176276`, so the change is in main. #16's live helper runs (L-001) used authorized userdata and did not reach the unauthorized path; its live verification is deferred by the owner to [#41][issue-41] ([decision][issue-16-defer-41]) and remains unverified live. #16 added a source-derived fingerprint command to the owner setup step (not compared with a live dialog). The record-only Outcome above is left as history.
 
 ### L-041 Scoped instruction bodies were not injected on matching reads (2026-12-12)
 - Skill/file: `.github/copilot-instructions.md` (claimed that topic rules "load automatically") and the four `.github/instructions/*.instructions.md`.
@@ -593,6 +593,7 @@ the only evidence.
 [issue-26]: https://github.com/stop-cran/md-reader-android/issues/26
 [issue-33]: https://github.com/stop-cran/md-reader-android/issues/33
 [issue-41]: https://github.com/stop-cran/md-reader-android/issues/41
+[issue-16-defer-41]: https://github.com/stop-cran/md-reader-android/issues/16#issuecomment-7656503690
 [issue-30-comment]: https://github.com/stop-cran/md-reader-android/issues/30#issuecomment-7655015942
 [issue-32]: https://github.com/stop-cran/md-reader-android/issues/32
 [issue-32-review-a]: https://github.com/stop-cran/md-reader-android/issues/32#issuecomment-7655511989

@@ -126,7 +126,7 @@ The #3 storage setup and screenshots used a manually launched, process/port-
 identified instance before integrating #13. #16 ran the helper live (L-001):
 boot, a preflight-rejected second start, a sequential already-launched loser and
 `Stop-OwnedEmulator`. Still mock-only or probe-only: unauthorized-transport
-handling (#41), Ctrl+C before the first save, and the port-ownership rechecks.
+handling (unverified live; deferred to #41 by the owner), Ctrl+C before the first save, and the port-ownership rechecks.
 A simultaneous same-port/same-AVD race has not been run live.
 
 Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of trusting a serial or AVD name:
