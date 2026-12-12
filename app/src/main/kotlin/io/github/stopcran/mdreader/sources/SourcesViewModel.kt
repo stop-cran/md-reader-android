@@ -12,6 +12,7 @@ import io.github.stopcran.mdreader.data.DocumentRepository
 import io.github.stopcran.mdreader.MdReaderApplication
 import java.io.IOException
 import java.net.URISyntaxException
+import java.util.UUID
 import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ data class SourcesState(
     val error: String? = null,
     val permissionWarning: Boolean = false,
     val folderGranted: Boolean = false,
+    val openingToken: String? = null,
 )
 
 class SourcesViewModel internal constructor(
@@ -67,9 +69,9 @@ class SourcesViewModel internal constructor(
     }
 
     fun open(url: String) {
-        startOpening {
+        startOpening { token ->
             val document = withContext(Dispatchers.IO) { repository.open(url) }
-            mutableState.value = mutableState.value.copy(document = document, loading = false)
+            mutableState.value = mutableState.value.copy(document = document, loading = false, openingToken = token)
             updateRecents()
             if (document.stored) {
                 val refreshed = withContext(Dispatchers.IO) { repository.refresh(document) }
@@ -101,10 +103,10 @@ class SourcesViewModel internal constructor(
     }
 
     private fun openLocal(request: SourceRequest.Local) {
-        startOpening {
+        startOpening { token ->
             val saved = withContext(Dispatchers.IO) { repository.cached(request.uri.toString()) }
             if (saved != null) {
-                mutableState.value = mutableState.value.copy(document = saved, loading = false)
+                mutableState.value = mutableState.value.copy(document = saved, loading = false, openingToken = token)
                 updateRecents()
             }
             val copy = withContext(Dispatchers.IO) { local.read(request.uri, request.flags) }
@@ -112,16 +114,17 @@ class SourcesViewModel internal constructor(
                 repository.importLocal(request.uri.toString(), copy.title, copy.bytes, copy.mime)
             }
             mutableState.value = mutableState.value.copy(document = document, loading = false,
-                permissionWarning = copy.permissionWarning)
+                permissionWarning = copy.permissionWarning, openingToken = token)
             updateRecents()
         }
     }
 
-    private fun startOpening(block: suspend () -> Unit) {
+    private fun startOpening(block: suspend (String) -> Unit) {
         opening?.cancel()
+        val token = UUID.randomUUID().toString()
         mutableState.value = mutableState.value.copy(loading = true, error = null,
             permissionWarning = false)
-        opening = operate(openingOperation = true, block = block)
+        opening = operate(openingOperation = true) { block(token) }
     }
 
     private fun operate(openingOperation: Boolean = false, block: suspend () -> Unit): Job = viewModelScope.launch {

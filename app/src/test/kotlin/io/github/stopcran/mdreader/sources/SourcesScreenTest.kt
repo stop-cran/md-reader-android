@@ -9,11 +9,17 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import io.github.stopcran.mdreader.data.DocumentRecord
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -57,12 +63,13 @@ class SourcesScreenTest {
     }
 
     @Test
-    fun `initial fragment opens its heading without jumping back on refresh`() {
+    fun `same fragment jumps on explicit reopening but not refresh or failed navigation`() {
         val source = DocumentSource("web:document", "https://example.com/doc.md",
             "https://example.com/doc.md", "%74arget", "doc.md")
         val markdown = (1..40).joinToString("\n\n") { "Before target $it." } + "\n\n# Target\n\nReached."
         var state by mutableStateOf(SourcesState(
             document = OpenDocument(source, markdown, 0L, true),
+            openingToken = "first",
         ))
         rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
         rule.waitUntil(5000) { rule.onAllNodesWithText("Target").fetchSemanticsNodes().isNotEmpty() }
@@ -78,6 +85,61 @@ class SourcesScreenTest {
             rule.onAllNodesWithText("Updated first paragraph.").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Updated first paragraph.").assertIsDisplayed()
+        rule.runOnIdle { state = state.copy(loading = true) }
+        rule.onNodeWithText("Updated first paragraph.").assertIsDisplayed()
+        rule.runOnIdle { state = state.copy(loading = false, error = "Another document failed") }
+        rule.onNodeWithText("Updated first paragraph.").assertIsDisplayed()
+        rule.runOnIdle { state = state.copy(openingToken = "second", error = null) }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Target").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Target").assertIsDisplayed()
+    }
+
+    @Test
+    fun `attention opens details and lost document state cannot leave a Sources sheet`() {
+        val source = DocumentSource("web:document", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        var state by mutableStateOf(SourcesState(
+            document = OpenDocument(source, "# Loaded", 0L, true), error = "Refresh failed",
+        ))
+        rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
+        rule.onNodeWithText("Open Sources for operation details.").performClick()
+        rule.onNodeWithText("Refresh failed", substring = true).assertIsDisplayed()
+        rule.runOnIdle { state = state.copy(document = null) }
+        rule.onAllNodesWithText("Recently opened").assertCountEquals(1)
+        rule.onNodeWithText("MD Reader").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun `dated offline notice wraps without ellipsis in portrait at double font scale`() {
+        val source = DocumentSource("web:portrait", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val state = SourcesState(document = OpenDocument(source, "# Visible", 0L, true))
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        val notice = rule.onNodeWithText("Offline copy from", substring = true)
+        notice.performScrollTo().assertIsDisplayed()
+        val results = mutableListOf<TextLayoutResult>()
+        notice.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertTrue(results.single().lineCount >= 2)
+        assertFalse(results.single().hasVisualOverflow)
+    }
+
+    @Test
+    fun `opening status stays visible after scrolling recent documents`() {
+        val recents = (1..40).map {
+            DocumentRecord("web:$it", "https://example.com/$it.md", "https://example.com/$it.md",
+                "$it.md", "unused.document", 0L, null, null, 0L, 0L)
+        }
+        var state by mutableStateOf(SourcesState(recents = recents))
+        rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
+        rule.onNodeWithTag("source-list").performScrollToIndex(30)
+        rule.runOnIdle { state = state.copy(error = "Failure after scrolling", loading = true) }
+        rule.onNodeWithText("Failure after scrolling", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("30.md").assertIsDisplayed()
     }
 
     @Test

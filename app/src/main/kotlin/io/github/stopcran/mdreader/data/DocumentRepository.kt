@@ -10,6 +10,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import java.net.HttpURLConnection
+import java.nio.charset.CharacterCodingException
 
 data class OpenDocument(val source: DocumentSource, val text: String, val fetchedAt: Long, val stored: Boolean)
 
@@ -40,7 +41,7 @@ class DocumentRepository(
                 dao.alias(SourceAlias(resolved.sourceUrl, resolved.identity))
                 requireNotNull(cached(url))
             } else {
-                publish(resolved, response, clock())
+                publish(resolved, response, clock(), DocumentPolicy.decode(response.bytes, response.contentType))
             }
         }
     }
@@ -62,8 +63,8 @@ class DocumentRepository(
     fun importLocal(url: String, title: String, bytes: ByteArray, mime: String?): OpenDocument {
         val alias = DocumentSources.alias(url)
         val source = DocumentSource(alias, alias, alias, DocumentSources.fragment(url), title)
-        DocumentPolicy.decode(bytes, mime)
-        return publish(source, HttpResult(HttpURLConnection.HTTP_OK, bytes, mime, null, null), clock())
+        val text = DocumentPolicy.decode(bytes, mime)
+        return publish(source, HttpResult(HttpURLConnection.HTTP_OK, bytes, mime, null, null), clock(), text)
     }
 
     fun refresh(document: OpenDocument): OpenDocument {
@@ -76,11 +77,17 @@ class DocumentRepository(
             old.lastModified?.let { put("If-Modified-Since", it) }
         }
         val response = http.get(old.downloadUrl, headers)
-        return applyRefresh(document, old, response)
+        val text = if (response.status == HttpURLConnection.HTTP_OK) response.refreshText() else null
+        return applyRefresh(document, old, response, text)
     }
 
     @Synchronized
-    private fun applyRefresh(document: OpenDocument, old: DocumentRecord, response: HttpResult): OpenDocument {
+    private fun applyRefresh(
+        document: OpenDocument,
+        old: DocumentRecord,
+        response: HttpResult,
+        text: Result<String>?,
+    ): OpenDocument {
         val dao = database.documents()
         val current = requireNotNull(dao.document(old.identity)) { "Stored document is missing" }
         val decision = StorePolicy.refresh(response.status, hasStoredCopy = true, validDocument = true)
@@ -93,10 +100,8 @@ class DocumentRepository(
             document.copy(fetchedAt = updated.fetchedAt, stored = false)
         } else {
             require(decision == RefreshDecision.REPLACE) { "Refresh failed (HTTP ${response.status})" }
-            require(DocumentPolicy.decode(response.bytes, response.contentType).isNotEmpty()) {
-                "Empty refresh did not replace the offline copy"
-            }
-            publish(document.source, response, current.lastOpened)
+            // Obsolete responses cannot fail a newer saved opening, even if their bytes are invalid.
+            publish(document.source, response, current.lastOpened, requireNotNull(text).getOrThrow())
         }
     }
 
@@ -112,8 +117,7 @@ class DocumentRepository(
     @Synchronized
     fun rememberFolder(uri: String) = database.documents().folder(FolderPermission(uri))
 
-    private fun publish(source: DocumentSource, response: HttpResult, lastOpened: Long?): OpenDocument {
-        val text = DocumentPolicy.decode(response.bytes, response.contentType)
+    private fun publish(source: DocumentSource, response: HttpResult, lastOpened: Long?, text: String): OpenDocument {
         val dao = database.documents()
         val old = dao.document(source.identity)
         val file = File(directory, "${UUID.randomUUID()}.document")
@@ -144,6 +148,16 @@ class DocumentRepository(
         }
     }
 
+}
+
+private fun HttpResult.refreshText(): Result<String> = try {
+    val text = DocumentPolicy.decode(bytes, contentType)
+    require(text.isNotEmpty()) { "Empty refresh did not replace the offline copy" }
+    Result.success(text)
+} catch (failure: IllegalArgumentException) {
+    Result.failure(failure)
+} catch (failure: CharacterCodingException) {
+    Result.failure(failure)
 }
 
 private fun DocumentRecord.readStored(directory: File, fragment: String?): OpenDocument {

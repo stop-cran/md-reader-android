@@ -78,7 +78,10 @@ Documents use the standalone Markdown reader. Absolute HTTP(S) links ending in
 While reading, **Sources** opens the URL/file controls, full operation details
 and recent history in a scrollable sheet. A compact, bounded header keeps the
 reader usable on short screens and with larger fonts.
-Initial URL fragments open the matching heading; relative links and in-document
+The dated notice wraps, and the attention notice opens full details; operation
+status stays above the source/history list while it scrolls.
+Initial URL fragments open the matching heading, including when explicitly
+opening the same fragment again; refresh does not move the reader. Relative links and in-document
 navigation remain later roadmap items.
 
 **Folder** requests optional persistent provider access for future relative

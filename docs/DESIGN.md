@@ -45,6 +45,9 @@ contract: raw fragment without `#`, percent-decoded once, exact slug matching,
 and no match for empty or malformed input. It does not strip `user-content-`
 prefixes. The already-parsed heading map supplies the initial index without
 another parse.
+The defaulted opaque `openingToken` identifies a successful explicit open, so
+opening the same fragment again reapplies its target. Refresh and pending or
+failed navigation retain the token and never trigger a new initial jump.
 
 Dependencies are BSD-2-Clause (commonmark and extensions) and MIT (transitive
 autolink-java); notices ship in `assets/markdown-licenses.txt`. A pre-final R8
@@ -73,7 +76,7 @@ platform justification, so tests assert the applied `TextAlign` and the visual
 justification is checked on the emulator. (#4)
 
 `MarkdownReader(markdown, sourceIdentity, onLink, modifier, justifyParagraphs,
-listState, initialFragment)` is standalone and has no #5 repository/storage types. It parses
+listState, initialFragment, openingToken)` is standalone and has no #5 repository/storage types. It parses
 off the main thread, shows loading/failure states, and discards prior parsed
 content when input/identity changes. Its callback forwards the opaque source
 identity and original target; it never resolves or launches a URL.
@@ -97,27 +100,40 @@ https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 
 **D-005 Practice-grounded guidance track** — Guidance improvements come from real-use evidence (in-task lessons, reviews and task-specific post-merge reflection) and run on a track separate from product delivery. Why: preserve real-use evidence without delaying product PRs or growing always-loaded context. Rules live in one place each: [lesson policy](skill-lessons.md#triage-and-follow-up), [review contract](review-agents.md#substantive-guidance-changes), [coordinator skill](../.github/skills/coordinator/SKILL.md). (#19)
 
-**D-006 Source identity and durable offline documents** — Pure core logic classifies sources and separates identity, download URL and initial fragment. Public GitHub blob/raw forms share owner/repository/ref/path identity; owner/repository are case-insensitive, ref/path are not. Slash refs require a unique verified commit-and-file split from GitHub's API, not a guessed prefix. Percent-encoded path segments decode once as strict UTF-8; malformed sequences are rejected before alias lookup. Encoded separators are allowed within verified refs but rejected within GitHub document path segments, rather than collapsed into directories; explicitly encoded refs do not create unchecked ambiguous aliases. Room persists source aliases so a previously resolved source can reopen without the API. Bytes live in `filesDir/documents`, with UUID filenames and metadata in Room; fully validated bytes are written and synced before a transaction changes the metadata pointer. An application-scoped repository serializes publication and recent-history operations, not network waits: a refresh cannot block stored opens, replace a newer published version or revive cleared history. Obsolete/unpublished files are cleaned on initialization. This preserves the previous document on download, validation or transaction failure. (#5)
+**D-006 Source identity and durable offline documents** — Pure core logic classifies sources and separates identity, download URL and initial fragment. Public GitHub blob/raw forms share owner/repository/ref/path identity; owner/repository are case-insensitive, ref/path are not. Slash refs require a unique verified commit-and-file split from GitHub's API, not a guessed prefix. GitHub percent-encoded path segments decode once as strict UTF-8; malformed sequences are rejected before alias lookup. Other web identities retain raw escapes, including legacy non-UTF-8 paths, without collapsing distinct URLs. Encoded separators are allowed within verified refs but rejected within GitHub document path segments, rather than collapsed into directories; explicitly encoded refs do not create unchecked ambiguous aliases. Room persists source aliases so a previously resolved source can reopen without the API. Bytes live in `filesDir/documents`, with UUID filenames and metadata in Room; fully validated bytes are written and synced before a transaction changes the metadata pointer. An application-scoped repository serializes publication and recent-history operations, not network waits or refresh decoding: replacement bytes are decoded once outside the lock, with validation failures applied only after checking that the response is still current. A refresh cannot replace a newer published version or revive cleared history. Obsolete/unpublished files are cleaned on initialization. This preserves the previous document on download, validation or transaction failure. (#5)
 
 **D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid, decoded-nonempty 200 replaces bytes; 304 retains bytes and advances freshness. HTTP requests use identity encoding and reject bodies shorter or longer than a declared Content-Length. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages (including pages after leading comments), malformed encoding and binary controls. A filename fallback never discards explicit provider MIME. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; relative navigation, listings, reading position and images remain later items. (#5)
 
 The source screen hosts `MarkdownReader` below a bounded compact header; source
 controls, full error details and recent history move to a scrollable Sources
 sheet while reading, so they cannot exhaust a short or large-font viewport.
+Operation status is pinned above the scrollable source/history list; the
+reader's attention notice opens full details. The dated offline notice wraps
+inside the bounded scrollable header rather than being ellipsized. The sheet
+requires a loaded document and resets on a successful new opening, not refresh.
 It passes the stable document identity so refresh
 does not create a new reader identity. Absolute HTTP(S) `.md`/`.markdown` links
 return to source loading; other web targets use explicit external browsable
 handlers, excluding this package even if selected as the default. Multiple
 handlers use an explicit chooser, never an implicit self-resolving fallback.
-Exported web VIEW filters accept Markdown MIME or Markdown paths, not every
-GitHub URL or every text/plain URL; Share and typed extensionless Markdown remain supported.
+Exported web VIEW filters accept Markdown MIME, GitHub blob/raw document
+candidates and raw.githubusercontent.com, not GitHub issue/tree pages or every
+text/plain URL. GitHub candidates are validated as text even if the filename
+has no Markdown extension; binary/HTML responses remain rejected. Generic
+untyped or text/plain paths use API-26-compatible simple-glob alternatives for
+`.md`/`.markdown` and their uppercase forms, with up to four dots in the path.
+Longer or mixed-case generic paths still work through URL entry, Share or
+Markdown MIME; broader legacy VIEW matching needs follow-up rather than
+capturing every web URL. External-handler visibility queries include wildcard
+hosts so host-specific app-link handlers are eligible.
 Relative links and local/unsafe schemes are not launched from
 untrusted Markdown; unsupported targets and missing handlers are reported
 without discarding the displayed copy. A new opening retains the displayed
 document until replacement succeeds, and cancelled operations cannot report
 late failures into newer openings. Source URL fragments remain separate
 initial-target metadata, percent-decoded once by the reader. The initial heading
-target is applied once per identity/target, not again on refresh. In-document
+target is applied once per successful-opening token/identity/target, not again
+on refresh or failed replacement. In-document
 navigation and history remain later items.
 
 ## Invariants

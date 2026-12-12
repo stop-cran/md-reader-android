@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -111,18 +112,34 @@ class SourcesViewModelTest {
             model.open("https://example.com/a.md")
             pumpUntil { model.state.value.document?.text == "# A" && scope!!.children.none { !it.isCompleted } }
             val original = model.state.value.document
+            val token = model.state.value.openingToken
             model.open("https://example.com/b.md")
             pumpUntil { bStarted.count == 0L }
             assertSame(original, model.state.value.document)
+            assertEquals(token, model.state.value.openingToken)
             assertTrue(model.state.value.loading)
             bRelease.countDown()
             pumpUntil { model.state.value.error != null }
             assertSame(original, model.state.value.document)
+            assertEquals(token, model.state.value.openingToken)
             assertFalse(model.state.value.loading)
             assertEquals("B unavailable", model.state.value.error)
         } finally {
             bRelease.countDown()
         }
+    }
+
+    @Test
+    fun `each successful explicit opening gets a new token even for the same fragment`() {
+        val model = model(repository(HttpTransport { _, _ -> result("# A") }))
+        val url = "https://example.com/a.md#a"
+        model.open(url)
+        pumpUntil { model.state.value.document != null && scope!!.children.none { !it.isCompleted } }
+        val first = requireNotNull(model.state.value.openingToken)
+        model.open(url)
+        pumpUntil { model.state.value.openingToken != first && scope!!.children.none { !it.isCompleted } }
+        assertNotEquals(first, model.state.value.openingToken)
+        assertEquals("a", model.state.value.document?.source?.fragment)
     }
 
     private fun repository(http: HttpTransport) = DocumentRepository(database, directory, http,

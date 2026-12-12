@@ -70,10 +70,35 @@ class SourceIntentsTest {
     }
 
     @Test
-    fun `manifest does not capture non Markdown GitHub and plain text web views`() {
+    fun `manifest resolves dotted GitHub and generic Markdown paths and uppercase extensions`() {
+        val manager = RuntimeEnvironment.getApplication().packageManager
+        listOf(
+            "https://github.com/o/r/blob/v1.2/README.md",
+            "https://github.com/o/r/blob/main/.github/README.md",
+            "https://github.com/o/user.github.io/blob/next.js/v1.2/.github/my.notes.MD",
+            "https://github.com/o/next.js/raw/main/README.MARKDOWN",
+            "https://raw.githubusercontent.com/o/user.github.io/v1.2/.github/my.notes.MD",
+            "https://example.com/o/r/v1.2/README.md",
+            "https://example.com/files/my.notes.md",
+            "https://example.com/a.b/readme.markdown",
+            "https://example.com/README.MD",
+            "https://example.com/a.b.c/readme.MARKDOWN",
+            "content://provider/a.b/my.notes.MD",
+        ).forEach { url ->
+            listOf(null, "text/plain").forEach { mime ->
+                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), mime)
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                assertTrue(intent.toString(), manager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                    .any { it.activityInfo.name == MainActivity::class.java.name })
+            }
+        }
+    }
+
+    @Test
+    fun `manifest does not capture GitHub issues trees or generic non Markdown web views`() {
         val manager = RuntimeEnvironment.getApplication().packageManager
         listOf("https://github.com/o/r/issues/1", "https://github.com/o/r/tree/main",
-            "https://raw.githubusercontent.com/o/r/main/picture.png").forEach { url ->
+            "https://example.com/o/r/main/picture.png").forEach { url ->
             listOf(null, "text/plain").forEach { mime ->
                 val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), mime)
                     .addCategory(Intent.CATEGORY_BROWSABLE)

@@ -200,6 +200,17 @@ class DocumentRepositoryTest {
 
     @Test
     fun `late refresh cannot overwrite a newer published version`() {
+        assertLateRefresh("# Older".toByteArray())
+    }
+
+    @Test
+    fun `invalid obsolete refresh cannot fail a newer saved version`() {
+        listOf(byteArrayOf(0xFF.toByte()), byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())).forEach {
+            assertLateRefresh(it)
+        }
+    }
+
+    private fun assertLateRefresh(olderBytes: ByteArray) {
         val url = "https://example.com/a.md"
         val opened = repository.open(url)
         val started = CountDownLatch(1)
@@ -211,8 +222,8 @@ class DocumentRepositoryTest {
                 started.countDown()
                 check(release.await(10, TimeUnit.SECONDS)) { "Test refresh timed out" }
             }
-            val text = if (number == 1) "# Older" else "# Newest"
-            HttpResult(200, text.toByteArray(), "text/plain", null, null)
+            val bytes = if (number == 1) olderBytes else "# Newest".toByteArray()
+            HttpResult(200, bytes, "text/plain", null, null)
         }, resolver) { now }
         val executor = Executors.newSingleThreadExecutor()
         try {

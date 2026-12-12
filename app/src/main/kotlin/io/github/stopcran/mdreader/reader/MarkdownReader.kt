@@ -55,6 +55,7 @@ import kotlinx.coroutines.withContext
  * Standalone rendering boundary. [sourceIdentity] is opaque; callers own document loading and routing.
  * [onLink] receives the original Markdown target, not a resolved or opened URL.
  * [initialFragment] is the raw URL fragment without '#'; it is decoded once and applied only initially.
+ * [openingToken] changes for a successful explicit opening, not for a refresh or failed navigation.
  */
 @Composable
 fun MarkdownReader(
@@ -65,9 +66,12 @@ fun MarkdownReader(
     justifyParagraphs: Boolean = true,
     listState: LazyListState = rememberSaveable(sourceIdentity, saver = LazyListState.Saver) { LazyListState() },
     initialFragment: String? = null,
+    openingToken: String? = null,
 ) {
     val parser = remember { MarkdownParser() }
-    var initialTargetApplied by rememberSaveable(sourceIdentity, initialFragment) { mutableStateOf(false) }
+    var initialTargetApplied by rememberSaveable(sourceIdentity, initialFragment, openingToken) {
+        mutableStateOf(false)
+    }
     val parsed by key(markdown, sourceIdentity) {
         produceState<ParseState>(ParseState.Loading) {
             value = withContext(Dispatchers.Default) {
@@ -83,7 +87,7 @@ fun MarkdownReader(
             }
         }
     }
-    LaunchedEffect(parsed, sourceIdentity, initialFragment) {
+    LaunchedEffect(parsed, sourceIdentity, initialFragment, openingToken) {
         val state = parsed
         if (state is ParseState.Ready && initialFragment != null && !initialTargetApplied) {
             state.document.blockForAnchor(initialFragment)?.let { listState.scrollToItem(it) }

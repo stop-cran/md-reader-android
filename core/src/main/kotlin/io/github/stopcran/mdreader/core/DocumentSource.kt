@@ -87,7 +87,7 @@ object DocumentSources {
     fun alias(value: String): String {
         val uri = checkedUri(value)
         val normalized = withoutFragment(uri)
-        if (!uri.host.equals("github.com", true) && !uri.host.equals("raw.githubusercontent.com", true)) {
+        if (!uri.isGitHub()) {
             return normalized
         }
         val canonical = URI(normalized)
@@ -131,7 +131,9 @@ object DocumentSources {
         require(uri.rawPath.orEmpty().split('/').none { it.equals("%2e%2e", true) }) {
             "Encoded parent path is not supported"
         }
-        require(decodePercentEncodedUtf8(uri.rawPath.orEmpty()) != null) { "Invalid UTF-8 in URL path" }
+        if (uri.isGitHub()) {
+            require(decodePercentEncodedUtf8(uri.rawPath.orEmpty()) != null) { "Invalid UTF-8 in URL path" }
+        }
         return uri
     }
 
@@ -155,9 +157,16 @@ object DocumentSources {
         }
     }
 
-    private fun segments(uri: URI): List<String> = uri.rawPath.orEmpty().split('/')
-        .filter { it.isNotEmpty() }.map { requireNotNull(decodePercentEncodedUtf8(it)) }
+    private fun segments(uri: URI): List<String> = if (uri.isGitHub()) {
+        uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
+            .map { requireNotNull(decodePercentEncodedUtf8(it)) }
+    } else {
+        uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
+    }
 }
+
+private fun URI.isGitHub(): Boolean =
+    host.equals("github.com", true) || host.equals("raw.githubusercontent.com", true)
 
 private fun githubDocumentPath(tail: List<String>, location: GitHubLocation): List<String> {
     val split = (1 until tail.size).singleOrNull { index ->

@@ -109,6 +109,17 @@ class DocumentSourcesTest {
     }
 
     @Test
+    fun `legacy web path escapes remain distinct without imposing GitHub UTF8 rules`() {
+        val url = "https://example.com/caf%E9.md"
+        assertEquals(SourceKind.WEB, DocumentSources.classify(url))
+        assertEquals(url, DocumentSources.resolve(url, resolver).identity)
+        assertEquals(url, DocumentSources.resolve(url, resolver).downloadUrl)
+        assertTrue(DocumentSources.isMarkdownLink(url))
+        assertFalse(DocumentSources.isMarkdownLink("https://example.com/caf%E9.html"))
+        assertNotEquals(DocumentSources.alias(url), DocumentSources.alias("https://example.com/caf%EF%BF%BD.md"))
+    }
+
+    @Test
     fun `encoded path separators are rejected while real directories and encoded refs remain valid`() {
         assertThrows(IllegalArgumentException::class.java) {
             DocumentSources.resolve("https://github.com/o/r/blob/main/a%2Fb.md", resolver)
