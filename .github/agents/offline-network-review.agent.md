@@ -14,4 +14,4 @@ Check that:
 - Network runs off the main thread with timeouts, size limits and cancellation; errors surface to the user without losing the current document.
 - Offline/airplane-mode, slow-network and HTTP-error paths have tests or documented manual evidence.
 
-Report in the contract from `.github/agents/README.md`.
+Follow the rules and report contract in `docs/review-agents.md`.

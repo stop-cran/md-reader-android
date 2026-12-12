@@ -1,5 +1,5 @@
 ---
-applyTo: ".github/copilot-instructions.md,.github/instructions/**,.github/agents/**,.github/skills/**,docs/skill-lessons.md"
+applyTo: ".github/copilot-instructions.md,.github/instructions/**,.github/agents/**,.github/skills/**,.github/pull_request_template.md,.github/ISSUE_TEMPLATE/**,docs/skill-lessons.md,docs/review-agents.md"
 ---
 
 # Maintaining instructions, skills and agents
@@ -9,6 +9,6 @@ applyTo: ".github/copilot-instructions.md,.github/instructions/**,.github/agents
 - One fact in one place; link instead of copying.
 - Commands only once they exist and were run successfully. Unknowns are marked `TODO(#N)` with the issue that resolves them.
 - Skills: folder `.github/skills/<name>/SKILL.md` with YAML frontmatter `name` (equals the folder name, lowercase, hyphenated) and `description` (what it does and when to use it — this is what triggers loading).
-- Agents: `.github/agents/<name>.agent.md` with frontmatter `name`, `description`, and `tools`. Review profiles stay read-only (`tools: ["read", "search"]`) and report in the contract in `.github/agents/README.md`. Update the routing table when adding or removing a profile.
-- Changes are driven by evidence: cite the lesson in `docs/skill-lessons.md` (observed → expected → proposed) and record the owner decision there.
+- Agents: `.github/agents/<name>.agent.md` with frontmatter `name`, `description`, and `tools`. Review profiles stay read-only (`tools: ["read", "search"]`) and follow the contract in `docs/review-agents.md`. Update its routing table when adding or removing a profile. Any `.md` file in `.github/agents/` may load as an agent, so keep non-agent docs out of that folder.
+- Changes cite their evidence — the linked issue **or** a `docs/skill-lessons.md` entry — and the owner decision is recorded there.
 - Review of these files uses the `instructions-review` profile.

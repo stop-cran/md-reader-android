@@ -2,7 +2,7 @@
 
 MD Reader (`io.github.stopcran.mdreader`) is an offline-first Android reader for Markdown files and GitHub repositories. Apache-2.0. Requirements: [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md). Decisions and invariants: [docs/DESIGN.md](../docs/DESIGN.md).
 
-Topic rules load automatically from `.github/instructions/*.instructions.md` (matched by their `applyTo` globs). Procedures live in `.github/skills/`. Read-only review profiles live in `.github/agents/` (routing table in its `README.md`).
+Topic rules load automatically from `.github/instructions/*.instructions.md` (matched by their `applyTo` globs). Procedures live in `.github/skills/`. Read-only review profiles live in `.github/agents/`; routing and report contract in [docs/review-agents.md](../docs/review-agents.md).
 
 ## Layout
 
@@ -18,7 +18,7 @@ No build commands exist yet. Do not invent them; #3 adds them.
 
 1. Every change belongs to a GitHub issue in this repo. Out-of-scope findings become new issues, not drive-by edits.
 2. One issue → one branch in its own **git worktree** → one session (nested under a coordinator session for long multi-item work) → one PR into `main` with `Closes #N`.
-3. Independent review runs in a **separate nested session** using the profiles in `.github/agents/`. The author session does not review its own PR. Findings are adjudicated on the PR or issue.
+3. Independent review runs in a **separate nested session** that drives the profiles in `.github/agents/`. The author session does not review its own PR. Findings are adjudicated on the PR.
 4. Merge to `main` when the gates pass. Always aim to merge; before ending a session, explicitly flag any uncommitted, unpushed, unreviewed or unmerged work.
 
 Commands and details: `.github/skills/pr-workflow/SKILL.md`.
@@ -32,7 +32,7 @@ Commands and details: `.github/skills/pr-workflow/SKILL.md`.
 
 ## Parallel work
 
-Expect other sessions working on this repo at the same time. Never edit another session's worktree, branch or PR; never force-push a branch you do not own; update your branch from `main` before merging; keep PRs small.
+Expect other sessions working on this repo at the same time. Before starting an issue, check open PRs and branches for it and comment on the issue that you took it. Never edit another session's worktree, branch or PR; never force-push a branch you do not own; update your branch from `main` before merging; keep PRs small.
 
 ## Identity
 
@@ -40,10 +40,10 @@ Use only the **stop-cran** GitHub account for commits, pushes, issues, PRs, comm
 
 ## Housekeeping
 
-- Shut down Android emulators you started as soon as you no longer need them; they are memory-heavy. Never stop emulators or AVDs owned by other sessions.
-- After merge, remove the worktree and local branch and delete the remote branch.
+- Stop Android emulators you started as soon as you no longer need them; they are memory-heavy. Never stop emulators or AVDs owned by other sessions.
+- After merge, the coordinator archives the finished nested session (removing its worktree); GitHub deletes the merged head branch.
 - Keep scratch files out of the repo.
 
 ## Lessons
 
-When an instruction, skill or agent profile misled you or was missing, log it in [docs/skill-lessons.md](../docs/skill-lessons.md) in its format; change the instruction itself only with owner approval.
+When an instruction, skill or agent profile misled you or was missing, log it in [docs/skill-lessons.md](../docs/skill-lessons.md) in its format. Instruction changes cite the linked issue or a lesson entry, with the owner decision recorded.

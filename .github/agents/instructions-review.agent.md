@@ -12,7 +12,7 @@ Check that:
 - No generic agent advice the runtime already provides; every rule is repo-specific and actionable.
 - Commands exist and were verified, or are marked `TODO(#N)`; nothing is invented.
 - Owner rules are preserved: stop-cran-only identity, issue → worktree → PR → independent nested review → merge, parallel-work safety, emulator shutdown, flagging unmerged work.
-- Changes are justified by an entry in `docs/skill-lessons.md` or the linked issue.
-- The routing table in `.github/agents/README.md` matches the profiles present.
+- Changes cite the linked issue or a `docs/skill-lessons.md` entry, with the owner decision recorded there.
+- The routing table in `docs/review-agents.md` matches the profiles present.
 
-Report in the contract from `.github/agents/README.md`.
+Follow the rules and report contract in `docs/review-agents.md`.

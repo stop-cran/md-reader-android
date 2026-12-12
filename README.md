@@ -14,7 +14,7 @@ This project is developed AI-first with the GitHub Copilot desktop app.
 - Design decisions and invariants: [docs/DESIGN.md](docs/DESIGN.md)
 - Agent instructions: [.github/copilot-instructions.md](.github/copilot-instructions.md) and [.github/instructions/](.github/instructions/)
 - Workflow (issue → worktree → PR → independent review → merge): [.github/skills/pr-workflow/SKILL.md](.github/skills/pr-workflow/SKILL.md)
-- Review profiles: [.github/agents/README.md](.github/agents/README.md)
+- Review profiles and routing: [docs/review-agents.md](docs/review-agents.md)
 - Instruction feedback log: [docs/skill-lessons.md](docs/skill-lessons.md)
 
 Build instructions will be added with the project scaffold (#3).

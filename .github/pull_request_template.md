@@ -19,4 +19,6 @@ Closes #<!-- issue -->
 
 ## Review record
 
-<!-- Reviewer session, facets used (.github/agents/README.md), findings and their adjudication: fixed / deferred to #N / rejected with reason. -->
+Reviewed: <!-- head SHA the review covers -->
+
+<!-- Reviewer session, facets used (docs/review-agents.md), findings and their adjudication: fixed / deferred to #N / rejected with reason. -->

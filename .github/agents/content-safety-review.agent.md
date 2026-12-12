@@ -14,4 +14,4 @@ Check that:
 - Long-press copy copies the resolved target the user sees.
 - No secrets or tokens are added; private repos are out of Stage 1 scope.
 
-Report in the contract from `.github/agents/README.md`.
+Follow the rules and report contract in `docs/review-agents.md`.

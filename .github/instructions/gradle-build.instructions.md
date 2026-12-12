@@ -1,5 +1,5 @@
 ---
-applyTo: "**/*.gradle.kts,**/gradle/**,**/gradle.properties,**/settings.gradle.kts,.github/workflows/**"
+applyTo: "**/*.gradle.kts,**/gradle/**,**/gradle.properties,.github/workflows/**"
 ---
 
 # Gradle, dependencies and CI
