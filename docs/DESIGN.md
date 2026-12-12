@@ -182,6 +182,10 @@ through the snapshot-aware Copy item of the reader's read-only text context menu
 not focus alone: focus can remain after a tap or Copy has already cleared the
 selection. The observer retains the data provider while the toolbar is temporarily
 hidden, so dragging a selection handle does not enable document navigation.
+LazyList keeps the focused block composed while it is offscreen, so a selection
+would outlive scrolling it away. The list item holding it is recorded when the
+toolbar is shown, and selection focus is cleared once that item leaves the
+visible items; the next Back then navigates.
 `TextContextMenuProvider`, its composition local and `TextContextMenuKeys` are
 public, non-experimental APIs in the pinned Compose Foundation 1.11.4; only reader
 text is wrapped, leaving drawer and source-entry text fields unchanged. No
