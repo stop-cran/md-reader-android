@@ -17,18 +17,23 @@ This route is the default: deviate only within the ownership rules below, report
 
 ## Start
 
+Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of trusting a serial or AVD name:
+
 ```powershell
-$sdk = "$env:LOCALAPPDATA\Android\Sdk"
-& "$sdk\emulator\emulator.exe" -list-avds      # choose the AVD by name
-adb devices                                    # serials already in use
-$port = 5554; while ((adb devices) -match "emulator-$port") { $port += 2 }   # first free even port
-$s = "emulator-$port"
-Start-Process "$sdk\emulator\emulator.exe" -ArgumentList '-avd','<AvdName>','-port',"$port",'-no-snapshot-load','-no-snapshot-save' -WindowStyle Hidden
-adb -s $s wait-for-device; do { Start-Sleep 5 } until ((adb -s $s shell getprop sys.boot_completed) -match '1')
+. .\.github\skills\android-emulator\owned-emulator.ps1   # dot-source again in every new shell
+& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -list-avds
+Get-RunningEmulators                           # serials and AVDs already running: never launch one of these
+$rec = '<session files dir>\emulator.json'      # this session's own files dir, never a shared path
+$emu = Start-OwnedEmulator -Avd '<AvdName>' -RecordPath $rec   # throws if the AVD is running or ownership is not proven
+$s = $emu.Serial
+# in later shells, or after an interrupted start: $emu = Get-Content $rec -Raw | ConvertFrom-Json
 ```
 
-- `wait-for-device` alone returns before Android has booted; poll `sys.boot_completed` (about 1 minute).
-- `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; use both flags.
+- Owned means all of: the `emulator.exe` this session started (PID and start time) is alive; only it or its recorded `qemu-system-*` child (PID and creation time; created after the launcher started) listens on the serial's console and adb ports; and the first trimmed `emu avd name` line matches the AVD. A parent PID match alone is never trusted: Windows keeps stale parent PIDs and reuses PIDs.
+- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified, before the boot wait. It sends no adb command to the serial before the ports are owned, then waits for `sys.boot_completed` and checks the name. On any error or interruption it stops only the recorded processes.
+- Parallel sessions can race for the same port or AVD. Expected but not yet observed (#12): the losing launch exits (AVD lock or busy port). Either way it never owns the ports, so `Start-OwnedEmulator` stops only its own recorded processes and throws without touching the serial. Retry with an AVD that is not running; the retry picks a newly checked free port.
+- Before app commands in a new shell, `Test-OwnedEmulator $emu` must return `True`; otherwise stop and start again.
+- `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; the helper passes both flags.
 
 ## Install and launch
 
@@ -56,8 +61,14 @@ adb -s $s shell am start -a android.intent.action.SEND -t text/plain --es androi
 ## Stop
 
 ```powershell
-adb -s $s emu kill
-adb devices   # confirm $s is gone
+Stop-OwnedEmulator $emu   # `emu kill` only after ownership verifies; otherwise stops only the recorded launcher/qemu pair
+adb devices               # confirm $s is gone
+```
+
+If the launcher has exited, `Stop-OwnedEmulator` still stops a surviving qemu through its recorded identity and warns. Listeners it cannot prove are owned are reported, never killed; report them to the owner instead of killing by name or serial.
+
+```powershell
+Remove-Item $rec          # after the stop succeeded
 ```
 
 ## Release APK to the owner's phone (MTP)
