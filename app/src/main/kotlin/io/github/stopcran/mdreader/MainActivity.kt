@@ -13,6 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.stopcran.mdreader.sources.SourcesScreen
@@ -43,9 +45,17 @@ class MainActivity : ComponentActivity() {
                 SourcesScreen(
                     state, sources::open, ::pickDocument, ::pickFolder, ::openLink,
                     sources::removeRecent, sources::clearRecents,
+                    onBack = sources::back,
+                    onPosition = sources::onPosition,
+                    onInitialTarget = sources::onInitialTarget,
+                    onNoticeShown = sources::noticeShown,
                 )
             }
         }
+        // Lifecycle stop checkpoints the latest scroll position before the process may be killed.
+        lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) sources.flushPosition()
+        })
         if (savedInstanceState == null) sources.accept(intent)
     }
 
@@ -65,8 +75,10 @@ class MainActivity : ComponentActivity() {
 
     private fun openLink(target: String) {
         try {
-            if (DocumentSources.isMarkdownLink(target)) {
-                sources.open(target)
+            if (target.startsWith("#")) {
+                sources.followAnchor(target.substring(1))
+            } else if (DocumentSources.isMarkdownLink(target)) {
+                sources.follow(target)
             } else {
                 startActivity(externalLinkIntent(this, target))
             }

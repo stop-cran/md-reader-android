@@ -1,5 +1,17 @@
 package io.github.stopcran.mdreader.sources
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.DisposableEffect
+import android.view.View
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +30,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import io.github.stopcran.mdreader.data.DocumentRecord
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import androidx.compose.runtime.getValue
@@ -39,6 +52,176 @@ import org.robolectric.annotation.GraphicsMode
 class SourcesScreenTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun `system Back is handled only while a document is shown`() {
+        val source = DocumentSource("web:document", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        var state by mutableStateOf(SourcesState(document = OpenDocument(source, "# Shown", 0L, true)))
+        var backs = 0
+        var dispatcher: OnBackPressedDispatcher? = null
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = { backs++; true }) }
+        }
+        rule.runOnIdle {
+            assertTrue(dispatcher!!.hasEnabledCallbacks())
+            dispatcher!!.onBackPressed()
+            assertEquals(1, backs)
+            state = state.copy(document = null)
+        }
+        rule.runOnIdle { assertFalse(dispatcher!!.hasEnabledCallbacks()) }
+    }
+
+    @Test
+    fun `system Back cancels an initial load from home`() {
+        var backs = 0
+        var dispatcher: OnBackPressedDispatcher? = null
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MdReaderTheme {
+                SourcesScreen(SourcesState(loading = true), {}, {}, {}, {}, {}, {}, onBack = { backs++; true })
+            }
+        }
+        rule.runOnIdle {
+            assertTrue(dispatcher!!.hasEnabledCallbacks())
+            dispatcher!!.onBackPressed()
+            assertEquals(1, backs)
+        }
+    }
+
+    @Test
+    fun `predictive Back that ends on the home screen is forwarded, not swallowed`() {
+        var state by mutableStateOf(SourcesState(loading = true))
+        var dispatcher: OnBackPressedDispatcher? = null
+        var forwarded = 0
+        var handled = 0
+        rule.setContent {
+            val owner = requireNotNull(LocalOnBackPressedDispatcherOwner.current)
+            dispatcher = owner.onBackPressedDispatcher
+            // Stands in for the system default, below the screen's handler.
+            DisposableEffect(owner) {
+                val below = object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() { forwarded++ }
+                }
+                owner.onBackPressedDispatcher.addCallback(below)
+                onDispose { below.remove() }
+            }
+            MdReaderTheme {
+                SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = {
+                    (state.document != null || state.loading).also { if (it) handled++ }
+                })
+            }
+        }
+        rule.runOnIdle {
+            dispatcher!!.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT))
+            // The start-up restore finishes on the home screen while the gesture is in progress.
+            state = SourcesState()
+        }
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        rule.runOnIdle {
+            assertEquals(0, handled)
+            assertEquals(1, forwarded)
+        }
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        rule.runOnIdle { assertEquals(2, forwarded) }
+    }
+
+    /**
+     * Shows a loading screen over a stand-in system handler, lets a predictive gesture end on home (so the composed
+     * `enabled` is false), optionally shows a document again, then delivers Back, whose [onBack] always declines
+     * after running [duringBack]. Returns how many Backs reached the stand-in system handler.
+     */
+    private fun forwardedAfterUnhandledBack(
+        lifecycleOwner: LifecycleOwner? = null,
+        documentShownAgain: Boolean = false,
+        duringBack: (View) -> Unit = {},
+    ): Int {
+        var state by mutableStateOf(SourcesState(loading = true))
+        var dispatcher: OnBackPressedDispatcher? = null
+        var view: View? = null
+        var forwarded = 0
+        rule.setContent {
+            val owner = requireNotNull(LocalOnBackPressedDispatcherOwner.current)
+            dispatcher = owner.onBackPressedDispatcher
+            view = LocalView.current
+            // Stays registered after disposal, like the system default.
+            DisposableEffect(owner) {
+                owner.onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() { forwarded++ }
+                })
+                onDispose {}
+            }
+            CompositionLocalProvider(LocalLifecycleOwner provides (lifecycleOwner ?: LocalLifecycleOwner.current)) {
+                MdReaderTheme {
+                    SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = { duringBack(view!!); false })
+                }
+            }
+        }
+        rule.runOnIdle {
+            dispatcher!!.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT))
+            state = SourcesState()
+        }
+        if (documentShownAgain) {
+            val source = DocumentSource("web:again", "https://example.com/doc.md",
+                "https://example.com/doc.md", null, "doc.md")
+            rule.runOnIdle { state = SourcesState(document = OpenDocument(source, "# Again", 0L, true)) }
+        }
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        return rule.runOnIdle { forwarded }
+    }
+
+    @Test
+    fun `the probe forwards an unhandled Back when no guard applies`() {
+        assertEquals(1, forwardedAfterUnhandledBack())
+    }
+
+    @Test
+    fun `the posted forward is skipped once the handler is no longer registered`() {
+        // Disposing the composition runs the handler's onDispose synchronously, before the posted forward runs.
+        assertEquals(0, forwardedAfterUnhandledBack { (it.parent as AbstractComposeView).disposeComposition() })
+    }
+
+    @Test
+    fun `the posted forward is skipped while the lifecycle is below STARTED`() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+        }
+        assertEquals(0, forwardedAfterUnhandledBack(owner) {
+            (owner.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.CREATED
+        })
+    }
+
+    @Test
+    fun `the posted forward is skipped when the composed state shows a document again`() {
+        assertEquals(0, forwardedAfterUnhandledBack(documentShownAgain = true))
+    }
+
+    @Test
+    fun `missing section notice is shown before it is cleared`() {
+        val source = DocumentSource("web:document", "https://example.com/doc.md",
+            "https://example.com/doc.md", "gone", "doc.md")
+        var state by mutableStateOf(SourcesState(
+            document = OpenDocument(source, "# Shown", 0L, true), missingSection = "gone",
+        ))
+        rule.setContent {
+            MdReaderTheme {
+                SourcesScreen(state, {}, {}, {}, {}, {}, {},
+                    onNoticeShown = { state = state.copy(missingSection = null) })
+            }
+        }
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithText("Section “gone” was not found.").fetchSemanticsNodes().isNotEmpty()
+        }
+        val notice = rule.onNodeWithText("Section “gone” was not found.")
+        notice.assertIsDisplayed()
+        val node = notice.fetchSemanticsNode()
+        val visible = node.boundsInRoot
+        assertTrue("Notice clipped bounds $visible vs laid-out size ${node.size}",
+            !visible.isEmpty && visible.width >= node.size.width - 1f && visible.height >= node.size.height - 1f)
+    }
 
     @Test
     fun `loaded document renders Markdown in a bounded reader beside source controls`() {
@@ -70,6 +253,7 @@ class SourcesScreenTest {
         var state by mutableStateOf(SourcesState(
             document = OpenDocument(source, markdown, 0L, true),
             openingToken = "first",
+            initialFragment = "%74arget",
         ))
         rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
         rule.waitUntil(5000) { rule.onAllNodesWithText("Target").fetchSemanticsNodes().isNotEmpty() }

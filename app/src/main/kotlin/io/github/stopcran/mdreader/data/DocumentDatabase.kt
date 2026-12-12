@@ -59,10 +59,14 @@ interface DocumentDao {
 }
 
 @Database(
-    entities = [DocumentRecord::class, SourceAlias::class, FolderPermission::class],
-    version = 1,
+    entities = [
+        DocumentRecord::class, SourceAlias::class, FolderPermission::class,
+        VisitRecord::class, DocumentPositionRecord::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class DocumentDatabase : RoomDatabase() {
     abstract fun documents(): DocumentDao
+    abstract fun readingState(): ReadingStateDao
 }

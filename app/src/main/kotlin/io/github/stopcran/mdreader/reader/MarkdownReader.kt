@@ -30,8 +30,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +49,14 @@ import io.github.stopcran.mdreader.core.markdown.CellAlignment
 import io.github.stopcran.mdreader.core.markdown.MarkdownBlock
 import io.github.stopcran.mdreader.core.markdown.MarkdownDocument
 import io.github.stopcran.mdreader.core.markdown.MarkdownParser
+import io.github.stopcran.mdreader.core.reading.BlockTarget
+import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
+import io.github.stopcran.mdreader.core.reading.ReadingPosition
+import io.github.stopcran.mdreader.core.reading.ReadingPositions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -56,6 +65,9 @@ import kotlinx.coroutines.withContext
  * [onLink] receives the original Markdown target, not a resolved or opened URL.
  * [initialFragment] is the raw URL fragment without '#'; it is decoded once and applied only initially.
  * [openingToken] changes for a successful explicit opening, not for a refresh or failed navigation.
+ * Once per token the reader applies a found [initialFragment], else [initialPosition], else the top, and reports
+ * the [InitialTargetOutcome]. Only afterwards does it emit [onPositionChange] (`settled` = scrolling stopped).
+ * New text for the same token (refresh) or recreation re-resolves the last position by source anchor.
  */
 @Composable
 fun MarkdownReader(
@@ -67,16 +79,22 @@ fun MarkdownReader(
     listState: LazyListState = rememberSaveable(sourceIdentity, saver = LazyListState.Saver) { LazyListState() },
     initialFragment: String? = null,
     openingToken: String? = null,
+    initialPosition: ReadingPosition? = null,
+    onInitialTarget: (InitialTargetOutcome) -> Unit = {},
+    onPositionChange: (position: ReadingPosition, settled: Boolean) -> Unit = { _, _ -> },
 ) {
     val parser = remember { MarkdownParser() }
     var initialTargetApplied by rememberSaveable(sourceIdentity, initialFragment, openingToken) {
         mutableStateOf(false)
     }
+    var lastPosition by rememberSaveable(sourceIdentity, openingToken, stateSaver = PositionSaver) {
+        mutableStateOf<ReadingPosition?>(null)
+    }
     val parsed by key(markdown, sourceIdentity) {
         produceState<ParseState>(ParseState.Loading) {
             value = withContext(Dispatchers.Default) {
                 try {
-                    ParseState.Ready(parser.parse(markdown))
+                    ParseState.Ready(parser.parse(markdown), markdown)
                 } catch (failure: IllegalArgumentException) {
                     Log.e("MarkdownReader", "Invalid Markdown parser input", failure)
                     ParseState.Failed
@@ -88,10 +106,20 @@ fun MarkdownReader(
         }
     }
     LaunchedEffect(parsed, sourceIdentity, initialFragment, openingToken) {
-        val state = parsed
-        if (state is ParseState.Ready && initialFragment != null && !initialTargetApplied) {
-            state.document.blockForAnchor(initialFragment)?.let { listState.scrollToItem(it) }
+        val state = parsed as? ParseState.Ready ?: return@LaunchedEffect
+        // Captured per launch, so a stale document can never report into a newer opening's callbacks.
+        val report = onPositionChange
+        if (!initialTargetApplied) {
+            val outcome = listState.applyInitialTarget(state, initialFragment, initialPosition)
             initialTargetApplied = true
+            onInitialTarget(outcome)
+        } else {
+            lastPosition?.let { ReadingPositions.resolve(state.document, state.text, it) }
+                ?.let { listState.scrollToBlock(it.target) }
+        }
+        listState.positions(state).collect { (position, settled) ->
+            lastPosition = position
+            report(position, settled)
         }
     }
     Surface(modifier) {
@@ -105,11 +133,68 @@ fun MarkdownReader(
     }
 }
 
+private data class ScrollSample(val index: Int, val offset: Int, val size: Int?, val scrolling: Boolean)
+
+/** Applies a found fragment, else [saved], else keeps the caller's list state (the top for a new one). */
+private suspend fun LazyListState.applyInitialTarget(
+    state: ParseState.Ready,
+    fragment: String?,
+    saved: ReadingPosition?,
+): InitialTargetOutcome {
+    val initial = ReadingPositions.initialTarget(state.document, state.text, fragment, saved)
+    initial?.takeIf { it.outcome == InitialTargetOutcome.FRAGMENT || saved != null }?.let { scrollToBlock(it.target) }
+    return initial?.outcome
+        ?: if (fragment != null) InitialTargetOutcome.FRAGMENT_MISSING else InitialTargetOutcome.TOP
+}
+
+/** Anchor-based positions of the first visible block, paired with whether scrolling has stopped. */
+private fun LazyListState.positions(state: ParseState.Ready) = snapshotFlow {
+    val index = firstVisibleItemIndex
+    // The measured size is part of the key, so the first layout after a re-parse still emits.
+    val size = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size
+    ScrollSample(index, firstVisibleItemScrollOffset, size, isScrollInProgress)
+}.mapNotNull { sample ->
+    sample.size?.takeIf { it > 0 }?.let { size ->
+        ReadingPositions.capture(state.document, state.text, sample.index, sample.offset.toFloat() / size)
+            ?.let { it to !sample.scrolling }
+    }
+}
+
 private sealed interface ParseState {
     data object Loading : ParseState
     data object Failed : ParseState
-    data class Ready(val document: MarkdownDocument) : ParseState
+    data class Ready(val document: MarkdownDocument, val text: String) : ParseState
 }
+
+/** Scrolls so [target]'s block is first, offset by its fraction of the block's measured height. */
+private suspend fun LazyListState.scrollToBlock(target: BlockTarget) {
+    scrollToItem(target.blockIndex)
+    if (target.blockFraction <= 0f) return
+    val size = snapshotFlow { layoutInfo.visibleItemsInfo.firstOrNull { it.index == target.blockIndex }?.size }
+        .filterNotNull().first()
+    scrollToItem(target.blockIndex, (target.blockFraction * size).toInt())
+}
+
+private val PositionSaver = Saver<ReadingPosition?, List<List<Number>>>(
+    save = { position ->
+        position?.let {
+            listOf(
+                listOf(it.sourceOffset, it.sourceLine),
+                listOf(it.blockFingerprint, it.documentFingerprint),
+                listOf(it.blockFraction, it.documentFraction),
+                listOf(it.duplicateOrdinal, it.duplicateCount),
+            )
+        }
+    },
+    restore = { saved ->
+        val (offset, line) = saved[0].map { it.toInt() }
+        val (blockFingerprint, documentFingerprint) = saved[1].map { it.toInt() }
+        val (blockFraction, documentFraction) = saved[2].map { it.toFloat() }
+        val (ordinal, count) = saved[3].map { it.toInt() }
+        ReadingPosition(offset, line, blockFraction, documentFraction, blockFingerprint, documentFingerprint,
+            ordinal, count)
+    },
+)
 
 @Composable
 private fun ReadingSurface(

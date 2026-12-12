@@ -18,6 +18,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import io.github.stopcran.mdreader.MdReaderTheme
+import io.github.stopcran.mdreader.core.markdown.MarkdownParser
+import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
+import io.github.stopcran.mdreader.core.reading.ReadingPosition
+import io.github.stopcran.mdreader.core.reading.ReadingPositions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -130,6 +134,85 @@ class ReadingSurfaceTest {
         rule.runOnIdle { source.value = "b" }
         rule.waitUntil(5000) { rule.onAllNodesWithText("Top b").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Top b").assertIsDisplayed()
+    }
+
+    @Test
+    fun `saved position restores its block visibly, emits only afterwards and survives a refresh edit`() {
+        val text = (1..200).joinToString("\n\n") { "Paragraph $it." }
+        val saved = requireNotNull(ReadingPositions.capture(MarkdownParser().parse(text), text, 119, 0f))
+        val markdown = mutableStateOf(text)
+        val outcomes = mutableListOf<InitialTargetOutcome>()
+        val emitted = mutableListOf<ReadingPosition>()
+        rule.setContent {
+            MdReaderTheme {
+                MarkdownReader(
+                    markdown.value, "base", { _, _ -> }, Modifier.fillMaxSize(),
+                    openingToken = "visit", initialPosition = saved,
+                    onInitialTarget = { outcomes += it }, onPositionChange = { position, _ -> emitted += position },
+                )
+            }
+        }
+        rule.waitUntil(5000) { outcomes.isNotEmpty() && emitted.isNotEmpty() }
+        assertEquals(listOf(InitialTargetOutcome.POSITION), outcomes)
+        assertTrue(emitted.all { it.sourceLine == saved.sourceLine })
+        assertTopBlock("Paragraph 120.")
+
+        val edited = "# Inserted\n\nNew intro.\n\n$text"
+        rule.runOnIdle { markdown.value = edited }
+        awaitWithFrames { emitted.last().documentFingerprint == edited.hashCode() }
+        rule.waitForIdle()
+        assertTopBlock("Paragraph 120.")
+        assertEquals(saved.sourceLine + 4, emitted.last().sourceLine)
+        assertEquals(1, outcomes.size)
+    }
+
+    @Test
+    fun `found fragment wins over the saved position and a missing one falls back to it`() {
+        val text = "# Start\n\n" + (1..100).joinToString("\n\n") { "Paragraph $it." } + "\n\n## Goal\n\n" +
+            (101..200).joinToString("\n\n") { "Paragraph $it." }
+        val saved = requireNotNull(ReadingPositions.capture(MarkdownParser().parse(text), text, 50, 0f))
+        val fragment = mutableStateOf("goal")
+        val token = mutableStateOf("first")
+        val outcomes = mutableListOf<InitialTargetOutcome>()
+        rule.setContent {
+            MdReaderTheme {
+                MarkdownReader(
+                    text, "base", { _, _ -> }, Modifier.fillMaxSize(), initialFragment = fragment.value,
+                    openingToken = token.value, initialPosition = saved, onInitialTarget = { outcomes += it },
+                )
+            }
+        }
+        rule.waitUntil(5000) { outcomes.isNotEmpty() }
+        rule.waitForIdle()
+        assertTopBlock("Goal")
+        rule.runOnIdle {
+            fragment.value = "missing"
+            token.value = "second"
+        }
+        awaitWithFrames { outcomes.size == 2 }
+        rule.waitForIdle()
+        assertEquals(listOf(InitialTargetOutcome.FRAGMENT, InitialTargetOutcome.FRAGMENT_MISSING), outcomes)
+        assertTopBlock("Paragraph 50.")
+    }
+
+    /** Advances frames explicitly: state-only changes are not recomposed by waitUntil alone here. */
+    private fun awaitWithFrames(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!condition() && System.nanoTime() < deadline) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            Thread.sleep(5)
+        }
+        rule.waitForIdle()
+        assertTrue("Condition not reached", condition())
+    }
+
+    /** The block is the first one in the reader and fully inside its clipped bounds, not merely composed. */
+    private fun assertTopBlock(text: String) {
+        val reader = rule.onNodeWithTag("markdown-reader").fetchSemanticsNode().boundsInRoot
+        val block = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+        assertTrue("$text at $block is outside $reader", block.top >= reader.top && block.bottom <= reader.bottom)
+        assertTrue("$text at $block is not first in $reader", block.top - reader.top < block.height * 3)
     }
 
     @Test
