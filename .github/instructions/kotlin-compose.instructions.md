@@ -4,7 +4,7 @@ applyTo: "**/*.kt"
 
 # Kotlin and Compose
 
-<!-- TODO(#3): refine module/package names once the scaffold exists. -->
+Packages: `io.github.stopcran.mdreader` in `:app`, `io.github.stopcran.mdreader.core` in `:core`; Kotlin sources use `src/main/kotlin`. (#3)
 
 - Keep domain logic out of Composables: UI renders state and forwards events; parsing, link resolution, identity and position math live in `:core`.
 - Compose state: hoist state; use `rememberSaveable` or the persisted session for anything that must survive rotation, process death or app restart. Reading position is never held only in UI state.

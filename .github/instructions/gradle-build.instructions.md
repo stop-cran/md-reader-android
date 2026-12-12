@@ -4,7 +4,7 @@ applyTo: "**/*.gradle.kts,**/gradle/**,**/gradle.properties,.github/workflows/**
 
 # Gradle, dependencies and CI
 
-<!-- TODO(#3): add the version catalog path and the exact CI job names once they exist. -->
+Version catalog: `gradle/libs.versions.toml`. CI jobs: **Build** and **Core (SDK-free)**; commands are in `.github/copilot-instructions.md`. (#3)
 
 - Declare dependencies and versions in the version catalog, not inline.
 - Add a dependency only when it is needed by the change; prefer well-maintained, widely used libraries. Note new dependencies and their licenses (must be Apache-2.0 compatible) in the PR.

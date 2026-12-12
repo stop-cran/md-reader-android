@@ -6,13 +6,15 @@ Topic rules load automatically from `.github/instructions/*.instructions.md` (ma
 
 ## Layout
 
-<!-- TODO(#3): replace with the real module layout once the scaffold exists. -->
-Planned: pure Kotlin/JVM `:core` (Markdown model, document identity, URL/link resolution, reading-position model) and Android `:app` (Compose + Material 3 UI, Room, intents, networking). Nothing exists yet.
+Pure Kotlin/JVM `:core` owns domain logic (`core/src/main/kotlin`); Android `:app` owns Compose + Material 3, Room and platform integration (`app/src/main/kotlin`). The current app is a placeholder; roadmap items add reader functionality. Dependencies: `gradle/libs.versions.toml`. (#3)
 
 ## Build and test
 
-<!-- TODO(#3): add the verified build, unit-test, lint and Detekt commands here. -->
-No build commands exist yet. Do not invent them; #3 adds them.
+JDK 17 and Android SDK 36; use the wrapper. Full gate:
+`.\gradlew.bat detekt :core:test testDebugUnitTest assembleDebug lintDebug assembleRelease`.
+SDK-free core: `.\gradlew.bat -PcoreOnly :core:check`.
+CI checks: **Build**, **Core (SDK-free)**. Install/emulator and release details:
+[README](../README.md), [release guide](../docs/RELEASE.md), `android-emulator` skill. (#3)
 
 ## Work flow
 
@@ -26,7 +28,7 @@ Commands and details: `.github/skills/pr-workflow/SKILL.md`.
 ## Merge gates
 
 - PR links its issue and completes `.github/pull_request_template.md`: validation evidence, what was **not** tested on a real device, review record.
-- Build, tests and lint pass. <!-- TODO(#3): name the exact commands / CI checks. -->
+- Build, tests, Android lint errors and Detekt pass; CI **Build** and **Core (SDK-free)** are green.
 - Independent review findings are fixed, or explicitly deferred to a new issue.
 - `docs/DESIGN.md` is updated when a decision or invariant changes.
 
