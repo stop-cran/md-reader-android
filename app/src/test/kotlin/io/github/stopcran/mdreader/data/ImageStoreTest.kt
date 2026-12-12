@@ -102,32 +102,33 @@ class ImageStoreTest {
         val directory = temporary.newFolder()
         val http = HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }
         val old = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
-        var synced = false
-        val failing = ImageStore(directory, http, { synced = true }) { source, _ ->
+        var syncs = 0
+        val failing = ImageStore(directory, http, { syncs++ }) { source, _ ->
             throw java.nio.file.AtomicMoveNotSupportedException(source.path, null, "no atomic move")
         }
         val failure = runCatching { failing.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES) }.exceptionOrNull()
         assertTrue(failure.toString(), failure is IOException && failure.message!!.contains("Atomic"))
-        assertFalse(synced)
+        assertEquals("only the bytes rename is synced", 1, syncs)
         assertEquals(old, failing.cached(url))
         assertEquals(listOf(old.file), directory.listFiles()!!.filter { it.extension == "image" })
         assertTrue(directory.listFiles()!!.none { it.extension in listOf("new", "tmp") })
     }
 
     @Test
-    fun `refresh moves manifest then syncs directory before deleting predecessor bytes`() = runBlocking {
+    fun `refresh syncs bytes rename and manifest move before deleting predecessor bytes`() = runBlocking {
         val directory = temporary.newFolder()
         val bytes = png()
         val http = HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) }
         val old = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         val events = mutableListOf<String>()
         val store = ImageStore(directory, http, { synced ->
-            events += "sync"
             assertEquals(directory, synced)
             assertTrue(old.file.exists())
             val meta = directory.listFiles()!!.single { it.extension == "meta" }
-            assertTrue(meta.readText() != old.file.name)
-            assertArrayEquals(bytes, File(directory, meta.readText()).readBytes())
+            val fresh = directory.listFiles()!!.single { it.extension == "image" && it != old.file }
+            assertArrayEquals(bytes, fresh.readBytes())
+            assertEquals(if ("move" in events) fresh.name else old.file.name, meta.readText())
+            events += "sync"
         }) { source, target ->
             events += "move"
             assertTrue(old.file.exists())
@@ -137,20 +138,36 @@ class ImageStoreTest {
                 StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         }
         val fresh = store.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES)
-        assertEquals(listOf("move", "sync"), events)
+        assertEquals(listOf("sync", "move", "sync"), events)
         assertEquals(fresh, store.cached(url))
         assertEquals(listOf(fresh.file), directory.listFiles()!!.filter { it.extension == "image" })
         assertTrue(!old.file.exists() && directory.listFiles()!!.none { it.extension == "new" })
     }
 
     @Test
-    fun `directory sync failure reports error and retains live new bytes and predecessor`() = runBlocking {
+    fun `bytes rename sync failure deletes unpublished bytes and keeps the old pointer`() = runBlocking {
+        val directory = temporary.newFolder()
+        val http = HttpTransport { _, _ -> HttpResult(200, png(), "image/png", null, null) }
+        val old = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        val store = ImageStore(directory, http, { throw IOException("directory fsync failed") })
+        assertThrows(IOException::class.java) {
+            runBlocking { store.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES) }
+        }
+        assertEquals(old, store.cached(url))
+        assertEquals(listOf(old.file), directory.listFiles()!!.filter { it.extension == "image" })
+        assertTrue(directory.listFiles()!!.none { it.extension in listOf("new", "tmp") })
+    }
+
+    @Test
+    fun `post-move sync failure keeps both generations and later cleanup retries`() = runBlocking {
         val directory = temporary.newFolder()
         val bytes = png()
         val http = HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) }
         val old = ImageStore(directory, http, {}).load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES)
         val failure = IOException("directory fsync failed")
-        val store = ImageStore(directory, http, { throw failure })
+        var syncs = 0
+        // Sync 1 follows the bytes rename; sync 2 follows the manifest move.
+        val store = ImageStore(directory, http, { if (++syncs == 2) throw failure })
         val actual = runCatching { store.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES) }.exceptionOrNull()
         assertEquals(failure, actual)
         val fresh = requireNotNull(store.cached(url))
@@ -159,20 +176,22 @@ class ImageStoreTest {
         assertArrayEquals(bytes, old.file.readBytes())
         assertEquals(setOf(old.file, fresh.file), directory.listFiles()!!.filter { it.extension == "image" }.toSet())
         assertTrue(directory.listFiles()!!.none { it.extension in listOf("new", "tmp") })
-        assertThrows(IOException::class.java) {
-            ImageStore(directory, syncDirectory = { throw failure })
-        }
+        // A persistently failing startup sync still opens the store and serves the live copy.
+        assertEquals(fresh, ImageStore(directory, syncDirectory = { throw failure }).cached(url))
         assertTrue(old.file.exists() && fresh.file.exists())
-        assertEquals(fresh, ImageStore(directory, syncDirectory = {}).cached(url))
-        assertFalse(old.file.exists())
+        // The next publication retries the sync and removes the orphan first.
+        val latest = store.load(url, true, setOf(url), ImagePolicy.DOCUMENT_BYTES)
+        assertEquals(listOf(latest.file), directory.listFiles()!!.filter { it.extension == "image" })
+        assertEquals(latest, ImageStore(directory, syncDirectory = {}).cached(url))
     }
 
     @Test
-    fun `first publication sync failure retains bytes referenced by live manifest`() = runBlocking {
+    fun `first publication post-move sync failure retains bytes referenced by live manifest`() = runBlocking {
         val directory = temporary.newFolder()
         val bytes = png()
+        var syncs = 0
         val store = ImageStore(directory, HttpTransport { _, _ -> HttpResult(200, bytes, "image/png", null, null) },
-            { throw IOException("directory fsync failed") })
+            { if (++syncs == 2) throw IOException("directory fsync failed") })
         assertThrows(IOException::class.java) {
             runBlocking { store.load(url, false, setOf(url), ImagePolicy.DOCUMENT_BYTES) }
         }

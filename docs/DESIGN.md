@@ -408,26 +408,29 @@ not used for layout.
 
 Persistence is independent of Room: `filesDir/images` contains immutable UUID
 byte files and SHA-256-URL-keyed per-image manifests. Bytes are written and synced
-before rename; the manifest is written and synced to a `.new` file, moved over the
-old one with an atomic replace, then the image directory is fsynced before
-readback and deletion of superseded bytes (#44). Use Android `Os.open` with
-`O_RDONLY`, `Os.fsync`, and `Os.close` in `finally`: these public APIs
-are available since API 21, below our min SDK 26. This explicitly syncs a
-directory on Android/Linux rather than relying on host-specific `FileChannel`
-directory behavior. A directory open, sync or close failure is reported as an
-I/O error, with no best-effort fallback and no rollback of the already-live
-manifest. Both the new pointed-to bytes and the predecessor are retained;
-the current reader keeps its previous image and reports the refresh error.
-A later cache read can use the live new pointer. Before deleting orphan images,
-startup fsyncs the directory again so cleanup cannot bypass a prior failed
-publication barrier; if that sync fails, initialization reports an I/O error
-without deleting those images. Cleanup follows whichever manifest survived.
-Failures before the manifest move delete
-unpublished bytes, not the previous pointed-to copy. Tests inject directory
-sync on the Windows host to verify move/sync/delete ordering and failure
-handling, plus shadow `Os` on API 26 and 35 to check errno conversion and
-descriptor closure. These do not establish device-filesystem behavior or survival of
-actual power loss. Startup recovers legacy atomic backups and removes
+before rename, and the image directory is fsynced after that rename so a pointer
+never becomes durable before its bytes' name. The manifest is then written and
+synced to a `.new` file and moved over the old one with an atomic replace; the
+image directory is fsynced again before readback and deletion of superseded
+bytes (#44). Use Android `Os.open` with `O_RDONLY`, `Os.fsync`, and an always-run
+`Os.close` (a close error after a sync error is attached as suppressed): these
+public APIs are available since API 21, below our min SDK 26. This explicitly
+syncs a directory on Android/Linux rather than relying on host-specific
+`FileChannel` directory behavior. A directory open, sync or close failure during
+publication is reported as an I/O error, with no best-effort fallback. Before
+the manifest move, the failure deletes the unpublished bytes and keeps the old
+pointer. After the move, there is no rollback of the already-live manifest: both
+the new pointed-to bytes and the predecessor are retained, the current reader
+keeps its previous image and reports the refresh error, and later cache reads use
+the live new pointer. Unreferenced images are deleted only after a successful
+directory sync, at startup and at the start of each publication; if that sync
+fails, the store logs it, keeps the orphans and still opens, so a persistently
+failing sync never hides saved copies. Orphans then count against the byte budget
+until a later sync succeeds. Cleanup follows whichever manifest survived. Tests
+inject directory sync on the Windows host to verify sync/move/sync/delete
+ordering and failure handling, plus shadow `Os` on API 26 and 35 to check errno
+conversion and descriptor closure. These do not establish device-filesystem
+behavior or survival of actual power loss. Startup recovers legacy atomic backups and removes
 orphan/temporary files. Disk operations are serialized; network waits are not.
 Per-document accepted bytes are capped at 16 MiB. The whole store, including
 metadata and in-flight publication, is capped at 64 MiB and 512 entries, evicting

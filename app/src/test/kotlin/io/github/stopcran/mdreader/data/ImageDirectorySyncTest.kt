@@ -23,8 +23,7 @@ class ImageDirectorySyncTest {
     @Before
     fun reset() {
         DirectorySyncOs.calls.clear()
-        DirectorySyncOs.failureAt = null
-        DirectorySyncOs.failure = ErrnoException("injected", OsConstants.EIO)
+        DirectorySyncOs.failures.clear()
     }
 
     @Test
@@ -35,25 +34,35 @@ class ImageDirectorySyncTest {
 
     @Test
     fun `fsync errno is reported as IO failure and descriptor is closed`() {
-        DirectorySyncOs.failureAt = "fsync"
+        val injected = DirectorySyncOs.fail("fsync")
         val failure = assertThrows(IOException::class.java) { syncImageDirectory(File("images")) }
-        assertSame(DirectorySyncOs.failure, failure.cause)
+        assertSame(injected, failure.cause)
         assertEquals(listOf("open", "fsync", "close"), DirectorySyncOs.calls)
     }
 
     @Test
     fun `open errno is reported without closing an unopened descriptor`() {
-        DirectorySyncOs.failureAt = "open"
+        val injected = DirectorySyncOs.fail("open")
         val failure = assertThrows(IOException::class.java) { syncImageDirectory(File("images")) }
-        assertSame(DirectorySyncOs.failure, failure.cause)
+        assertSame(injected, failure.cause)
         assertEquals(listOf("open"), DirectorySyncOs.calls)
     }
 
     @Test
     fun `close errno is reported rather than returning success`() {
-        DirectorySyncOs.failureAt = "close"
+        val injected = DirectorySyncOs.fail("close")
         val failure = assertThrows(IOException::class.java) { syncImageDirectory(File("images")) }
-        assertSame(DirectorySyncOs.failure, failure.cause)
+        assertSame(injected, failure.cause)
+        assertEquals(listOf("open", "fsync", "close"), DirectorySyncOs.calls)
+    }
+
+    @Test
+    fun `close errno after fsync errno is suppressed behind the fsync cause`() {
+        val sync = DirectorySyncOs.fail("fsync")
+        val close = DirectorySyncOs.fail("close")
+        val failure = assertThrows(IOException::class.java) { syncImageDirectory(File("images")) }
+        assertSame(sync, failure.cause)
+        assertEquals(listOf(close), failure.suppressed.toList())
         assertEquals(listOf("open", "fsync", "close"), DirectorySyncOs.calls)
     }
 }
@@ -62,8 +71,7 @@ class ImageDirectorySyncTest {
 class DirectorySyncOs {
     companion object {
         val calls = mutableListOf<String>()
-        var failureAt: String? = null
-        lateinit var failure: ErrnoException
+        val failures = mutableMapOf<String, ErrnoException>()
         private val descriptor = FileDescriptor()
 
         @JvmStatic
@@ -90,9 +98,13 @@ class DirectorySyncOs {
             record("close")
         }
 
+        fun fail(operation: String) = ErrnoException(operation, OsConstants.EIO).also { failures[operation] = it }
+
+        fun fail(operation: String) = ErrnoException(operation, OsConstants.EIO).also { failures[operation] = it }
+
         private fun record(operation: String) {
             calls += operation
-            if (failureAt == operation) throw failure
+            failures[operation]?.let { throw it }
         }
     }
 }
