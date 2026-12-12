@@ -92,7 +92,15 @@ internal class DocumentImages(
                     sizes[url] = it.size
                     state = state.copy(files = state.files + aliases.associateWith { _ -> it })
                 },
-                onFailure = { state = state.withFailure(aliases, it) },
+                onFailure = {
+                    state = state.withFailure(aliases, it)
+                    // A failure after the pointer moved leaves new live bytes; the predecessor may soon be removed.
+                    val live = withContext(Dispatchers.IO) { attempt { repository.cached(url) } }.getOrNull()
+                    if (live != null && live.size <= remaining && state.files[aliases.first()] != live) {
+                        sizes[url] = live.size
+                        state = state.copy(files = state.files + aliases.associateWith { _ -> live })
+                    }
+                },
             )
             update(state)
         }

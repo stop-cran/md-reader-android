@@ -188,11 +188,12 @@ internal fun syncImageDirectory(directory: File) {
         Os.fsync(descriptor)
     } catch (error: ErrnoException) {
         failure = IOException("Cannot sync image directory", error)
-    }
-    try {
-        Os.close(descriptor)
-    } catch (error: ErrnoException) {
-        failure?.addSuppressed(error) ?: run { failure = IOException("Cannot sync image directory", error) }
+    } finally {
+        try {
+            Os.close(descriptor)
+        } catch (error: ErrnoException) {
+            failure?.addSuppressed(error) ?: run { failure = IOException("Cannot sync image directory", error) }
+        }
     }
     failure?.let { throw it }
 }

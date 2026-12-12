@@ -52,7 +52,7 @@ class DocumentImagesTest {
     }
 
     @Test
-    fun `directory sync error keeps displayed predecessor and reports refresh failure`() = runBlocking {
+    fun `pre-move directory sync error keeps displayed predecessor and reports refresh failure`() = runBlocking {
         var fail = false
         val bytes = png()
         val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
@@ -71,6 +71,32 @@ class DocumentImagesTest {
         assertTrue(second.files.values.all { it.file.isFile })
         assertEquals(mapOf("image.png" to "directory fsync failed"), second.failures)
         assertEquals(1, second.total)
+    }
+
+    @Test
+    fun `post-move sync error shows live new copy and reports refresh failure`() = runBlocking {
+        var failNextPostMove = false
+        var syncs = 0
+        val bytes = png()
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            HttpResult(200, bytes, "image/png", null, null)
+        }, syncDirectory = {
+            // Each publication syncs after the bytes rename (odd call) and after the manifest move (even call).
+            if (++syncs % 2 == 0 && failNextPostMove) throw IOException("directory fsync failed")
+        })
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) { if (it.total > 0 && !it.loading) done.complete(it) }
+        val document = document("![image](image.png)")
+        loader.open(document)
+        val first = withTimeout(10_000) { done.await() }
+        failNextPostMove = true
+        done = CompletableDeferred()
+        loader.open(document, refresh = true)
+        val second = withTimeout(10_000) { done.await() }
+        val shown = second.files.getValue("image.png")
+        assertTrue(shown != first.files.getValue("image.png"))
+        assertEquals(store.cached("https://example.com/image.png"), shown)
+        assertEquals(mapOf("image.png" to "directory fsync failed"), second.failures)
     }
 
     @Test

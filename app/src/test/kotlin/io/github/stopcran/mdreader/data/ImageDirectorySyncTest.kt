@@ -100,8 +100,6 @@ class DirectorySyncOs {
 
         fun fail(operation: String) = ErrnoException(operation, OsConstants.EIO).also { failures[operation] = it }
 
-        fun fail(operation: String) = ErrnoException(operation, OsConstants.EIO).also { failures[operation] = it }
-
         private fun record(operation: String) {
             calls += operation
             failures[operation]?.let { throw it }
