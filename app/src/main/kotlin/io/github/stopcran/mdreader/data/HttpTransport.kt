@@ -1,9 +1,20 @@
 package io.github.stopcran.mdreader.data
 
 import io.github.stopcran.mdreader.core.DocumentPolicy
-import java.net.HttpURLConnection
-import java.net.URI
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.InterruptedIOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runInterruptible
 
 data class HttpResult(
     val status: Int,
@@ -15,25 +26,70 @@ data class HttpResult(
 
 fun interface HttpTransport {
     fun get(url: String, headers: Map<String, String>): HttpResult
+
+    /** Cancelling the caller must release the network call, not only abandon its result. */
+    suspend fun getCancellable(url: String, headers: Map<String, String>): HttpResult =
+        runInterruptible(Dispatchers.IO) { get(url, headers) }
 }
 
-class UrlConnectionTransport : HttpTransport {
-    override fun get(url: String, headers: Map<String, String>): HttpResult {
+class UrlConnectionTransport(
+    private val maximumBytes: Int = DocumentPolicy.MAX_BYTES,
+    private val accept: String = "text/markdown, text/plain, application/json",
+    private val totalTimeoutMs: Long? = null,
+) : HttpTransport {
+    override fun get(url: String, headers: Map<String, String>): HttpResult = fetch(url, headers, { false }) {}
+
+    override suspend fun getCancellable(url: String, headers: Map<String, String>): HttpResult {
+        val active = AtomicReference<HttpURLConnection?>()
+        val cancelled = AtomicBoolean()
+        return coroutineScope {
+            val call = async(Dispatchers.IO) {
+                try {
+                    fetch(url, headers, cancelled::get, active::set)
+                } catch (failure: IOException) {
+                    // The read failed because cancellation closed the socket; report the cancellation instead.
+                    if (cancelled.get()) throw CancellationException("Image download cancelled", failure)
+                    throw failure
+                }
+            }
+            try {
+                call.await()
+            } catch (cancellation: CancellationException) {
+                // Closing the socket unblocks a read that a stalled or trickling server would otherwise hold.
+                cancelled.set(true)
+                active.get()?.disconnect()
+                throw cancellation
+            }
+        }
+    }
+
+    private fun fetch(
+        url: String,
+        headers: Map<String, String>,
+        cancelled: () -> Boolean,
+        onConnection: (HttpURLConnection) -> Unit,
+    ): HttpResult {
+        val deadline = totalTimeoutMs?.let { System.nanoTime() + it * NANOS_PER_MS }
         var current = URI(url)
         repeat(MAX_REDIRECTS + 1) { attempt ->
             require(current.scheme in listOf("http", "https") && current.host != null && current.userInfo == null) {
                 "Unsupported redirect URL"
             }
             val connection = current.toURL().openConnection() as HttpURLConnection
+            onConnection(connection)
             try {
+                // A disconnect before connecting does not stop a later connect, so the flag is checked as well.
+                ensureActive(cancelled)
                 connection.connectTimeout = TIMEOUT_MS
                 connection.readTimeout = TIMEOUT_MS
                 connection.instanceFollowRedirects = false
-                connection.setRequestProperty("Accept", "text/markdown, text/plain, application/json")
+                connection.setRequestProperty("Accept", accept)
                 connection.setRequestProperty("User-Agent", "MD-Reader")
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 val status = connection.responseCode
+                // Cancellation that raced the connect (a pre-connect disconnect is a no-op) stops here.
+                ensureActive(cancelled)
                 if (status in REDIRECTS) {
                     require(attempt < MAX_REDIRECTS) { "Too many redirects" }
                     val next = current.resolve(requireNotNull(connection.getHeaderField("Location")) {
@@ -42,11 +98,13 @@ class UrlConnectionTransport : HttpTransport {
                     require(current.scheme != "https" || next.scheme == "https") { "Insecure redirect" }
                     current = next
                 } else {
-                    require(connection.contentLengthLong <= DocumentPolicy.MAX_BYTES) {
+                    require(connection.contentLengthLong <= maximumBytes) {
                         "Document exceeds the size limit"
                     }
                     val bytes = if (status == HttpURLConnection.HTTP_OK) {
-                        connection.inputStream.use { DocumentPolicy.readBounded(it) }
+                        connection.inputStream.use {
+                            DocumentPolicy.readBounded(GuardedInputStream(it, deadline, cancelled), maximumBytes)
+                        }
                     } else {
                         byteArrayOf()
                     }
@@ -67,6 +125,29 @@ class UrlConnectionTransport : HttpTransport {
     private companion object {
         const val TIMEOUT_MS = 15_000
         const val MAX_REDIRECTS = 5
+        const val NANOS_PER_MS = 1_000_000L
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
     }
+}
+
+/** The read timeout only measures inactivity; this bounds the whole body transfer and observes cancellation. */
+private class GuardedInputStream(
+    input: InputStream,
+    private val deadline: Long?,
+    private val cancelled: () -> Boolean,
+) : FilterInputStream(input) {
+    override fun read(): Int = bounded { super.read() }
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = bounded { super.read(buffer, offset, length) }
+
+    private inline fun bounded(read: () -> Int): Int {
+        ensureActive(cancelled)
+        if (deadline != null && System.nanoTime() - deadline > 0) {
+            throw SocketTimeoutException("Transfer exceeded the time limit")
+        }
+        return read()
+    }
+}
+
+private fun ensureActive(cancelled: () -> Boolean) {
+    if (cancelled()) throw InterruptedIOException("Download cancelled")
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -383,6 +385,33 @@ class SourcesScreenTest {
         assertTrue("Reader height: ${reader.height}", reader.height >= 80f * rule.density.density)
         rule.onNodeWithText("Visible").assertIsDisplayed()
         rule.onNodeWithContentDescription("Open reader menu").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun `image status scrolls with sources so a short sheet keeps the source list usable`() {
+        val source = DocumentSource("web:short-images", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val failures = (1..32).associate { "image-$it.png" to "A long image failure message. ".repeat(4) }
+        val state = SourcesState(document = OpenDocument(source, "# Visible", 0L, true),
+            error = "A long failed refresh message. ".repeat(30),
+            images = ImagesState(total = 32, failures = failures))
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        rule.onNodeWithText("Open Sources for operation details.").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("source-list").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("A long failed refresh message", substring = true).performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        val list = rule.onNodeWithTag("source-list").fetchSemanticsNode().boundsInRoot
+        val root = rule.onAllNodes(isRoot())[0].fetchSemanticsNode().boundsInRoot
+        val listDp = (minOf(list.bottom, root.bottom) - maxOf(list.top, root.top)) / rule.density.density
+        println("Short-sheet list=$list root=$root visible=${listDp}dp")
+        assertTrue("Source list height: ${listDp}dp", listDp >= 96f)
+        rule.onNodeWithTag("source-list").performScrollToIndex(0)
+        rule.onNodeWithText("Document URL", substring = true, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

@@ -84,9 +84,10 @@ content when input/identity changes. Its callback forwards the opaque source
 identity and original target; it never resolves or launches a URL.
 Paragraphs default to justified alignment (list text remains normally aligned);
 the hoisted Boolean is the setting hook for #7. Tables and code scroll
-horizontally; raw HTML is inert literal text, never HTML; images are placeholders
-and never fetch. The launcher sample is thin replaceable wiring.
-Source opening, persistence/history, chrome and real images remain #5–#9.
+horizontally; raw HTML is inert literal text, never HTML. Images default to
+placeholders; the caller can supply a defaulted `imageContent` composable hook
+(D-011). The standalone reader never fetches. The launcher sample is thin replaceable wiring.
+Source opening, persistence/history, chrome, links and real images are implemented by #5–#9 (D-006 to D-011).
 
 Long-document parsing is eager on a background dispatcher. UI composition is lazy
 **per block** only: a single paragraph, code block or whole table is composed,
@@ -104,7 +105,7 @@ https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 
 **D-006 Source identity and durable offline documents** — Pure core logic classifies sources and separates identity, download URL and initial fragment. Public GitHub blob/raw forms share owner/repository/ref/path identity; owner/repository are case-insensitive, ref/path are not. Slash refs require a unique verified commit-and-file split from GitHub's API, not a guessed prefix. GitHub percent-encoded path segments decode once as strict UTF-8; malformed sequences are rejected before alias lookup. Other web identities retain raw escapes, including legacy non-UTF-8 paths, without collapsing distinct URLs. Encoded separators are allowed within verified refs but rejected within GitHub document path segments, rather than collapsed into directories; explicitly encoded refs do not create unchecked ambiguous aliases. Room persists source aliases so a previously resolved source can reopen without the API. Bytes live in `filesDir/documents`, with UUID filenames and metadata in Room; fully validated bytes are written and synced before a transaction changes the metadata pointer. An application-scoped repository serializes publication and recent-history operations, not network waits or refresh decoding: replacement bytes are decoded once outside the lock, with validation failures applied only after checking that the response is still current. A refresh cannot replace a newer published version or revive cleared history. Obsolete/unpublished files are cleaned on initialization. This preserves the previous document on download, validation or transaction failure. (#5)
 
-**D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid, decoded-nonempty 200 replaces bytes; 304 retains bytes and advances freshness. HTTP requests use identity encoding and reject bodies shorter or longer than a declared Content-Length. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages (including pages after leading comments), malformed encoding and binary controls. A filename fallback never discards explicit provider MIME. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; local relative navigation and images remain later items (GitHub links and folder listings: D-010). (#5)
+**D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid, decoded-nonempty 200 replaces bytes; 304 retains bytes and advances freshness. HTTP requests use identity encoding and reject bodies shorter or longer than a declared Content-Length. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages (including pages after leading comments), malformed encoding and binary controls. A filename fallback never discards explicit provider MIME. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; local relative navigation and local relative images remain later items (GitHub links and folder listings: D-010; remote images: D-011). (#5)
 
 The source screen hosts `MarkdownReader` without a toolbar or header (#7, D-009);
 source controls, full error details and recent history remain in a scrollable Sources
@@ -361,6 +362,62 @@ an unresolvable reason that is shown (never silently dropped).
   costs API requests for its ref/path verification, and a cancelled folder load
   finishes its in-flight requests; reducing both is follow-up work (#43). (#8)
 
+**D-011 Bounded offline raster images** — Image preparation is a separate,
+cancellable job after document display, never awaited by navigation or position
+restoration. Parse CommonMark image targets, including tables and nested
+containers; do not fetch raw HTML images. Resolve against the source's verified
+download URL with standard URI resolution (including a trailing-slash folder
+base), without changing document identity or interpreting GitHub refs again.
+Only HTTP(S), without credentials or invalid ports, is supported. HTTPS bases
+cannot embed HTTP images; redirects share the document transport's five-hop,
+no-downgrade, safe-scheme/authority checks and exact declared-length validation.
+Local relative images, SVG, GIF and animation are not supported; alt text remains
+visible for unsupported, missing or failed images. Absolute remote raster images
+in local documents are supported. (#9)
+
+The first 32 distinct original image targets are eligible (duplicates share a
+slot); the completeness denominator includes all distinct targets, including
+unsupported and over-limit ones. Automatic opening fills missing copies only;
+Sources shows "N of M images offline", individual errors, the count-limit notice,
+and Retry / refresh images. Retry refreshes eligible targets but keeps existing
+copies on any network, type, decode, size or publication failure. All saved copies
+are exposed before network attempts, so one missing image cannot hide later
+offline copies. Targets resolving to the same URL (for example `a.png` and `./a.png`)
+are fetched and published once and updated together, so a refresh never leaves one
+alias pointing at a removed predecessor. A new document/text cancels old
+preparation: cancellation disconnects the active image connection, each image
+body must finish within 60 s in total (the 15 s read timeout only measures
+inactivity), and a late response is checked for cancellation before publication
+and cannot update a newer UI.
+
+Each response is streamed to at most 2 MiB, and must have both an allowed MIME
+type and matching decoder-detected PNG, JPEG or WebP type. Bounds are checked
+before decoding: each side at most 16,384 pixels and at most 32 megapixels.
+Power-of-two sampling bounds the decoded bitmap to 512 by 512 (at most 1 MiB
+ARGB); decoding and file reads run off the UI thread. Only visible lazy-block
+images are decoded for display. Decoding is serialized and decoded bitmaps are
+shared by stored file (immutable names) through a 48 MiB LRU cache, so repeated
+occurrences of one image retain a single bitmap. Every inline image reserves a fixed 120 by 80 sp
+slot before decoding; neither success nor failure changes block geometry, so
+image arrival cannot invalidate a restored block fraction. Large font sizes
+scale the slot as they do surrounding text; original intrinsic dimensions are
+not used for layout.
+
+Persistence is independent of Room: `filesDir/images` contains immutable UUID
+byte files and SHA-256-URL-keyed per-image manifests. Bytes are written and synced
+before rename; the manifest is written and synced to a `.new` file, moved over the
+old one with an atomic replace, and checked before old
+bytes are removed. A failed publication deletes unpublished bytes, not the
+previous pointed-to copy. Startup recovers legacy atomic backups and removes
+orphan/temporary files. Disk operations are serialized; network waits are not.
+Per-document accepted bytes are capped at 16 MiB. The whole store, including
+metadata and in-flight publication, is capped at 64 MiB and 512 entries, evicting
+oldest-published unpinned copies first; all eligible URLs of the current
+preparation are pinned. A replacement needs room for old and new copies together,
+otherwise it fails and retains the old one. Eviction can make older documents
+incomplete; their next open recomputes completeness and refills missing images
+when online. Removing recents does not remove image bytes. (#9)
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.
@@ -387,4 +444,3 @@ an unresolvable reason that is shown (never silently dropped).
   links built from validated names.
 
 <!-- Filled by later items. Planned areas, from REQUIREMENTS.md agreed refinements: -->
-<!-- TODO(#9): offline images. -->

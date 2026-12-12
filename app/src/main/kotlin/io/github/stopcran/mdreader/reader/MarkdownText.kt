@@ -1,8 +1,5 @@
 package io.github.stopcran.mdreader.reader
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -121,12 +118,10 @@ private fun annotatedText(content: MarkdownText): AnnotatedString {
 @Composable
 private fun imagePlaceholders(content: MarkdownText): Map<String, InlineTextContent> =
     content.images.associate { image ->
-        val description = stringResource(R.string.image_placeholder, image.alt.ifEmpty { image.target })
+        val render = LocalReaderImage.current
         "${image.offset}" to InlineTextContent(
-            Placeholder(120.sp, 40.sp, PlaceholderVerticalAlign.Center),
+            Placeholder(120.sp, 80.sp, PlaceholderVerticalAlign.Center),
         ) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
-                Text(description, style = MaterialTheme.typography.labelSmall, maxLines = 2)
-            }
+            render(image)
         }
     }

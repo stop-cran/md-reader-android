@@ -23,6 +23,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,6 +51,7 @@ import io.github.stopcran.mdreader.core.markdown.CellAlignment
 import io.github.stopcran.mdreader.core.markdown.MarkdownBlock
 import io.github.stopcran.mdreader.core.markdown.MarkdownDocument
 import io.github.stopcran.mdreader.core.markdown.MarkdownParser
+import io.github.stopcran.mdreader.core.markdown.MarkdownImage
 import io.github.stopcran.mdreader.core.reading.BlockTarget
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
 import io.github.stopcran.mdreader.core.reading.ReadingPosition
@@ -86,6 +88,7 @@ fun MarkdownReader(
     onInitialTarget: (InitialTargetOutcome) -> Unit = {},
     onPositionChange: (position: ReadingPosition, settled: Boolean) -> Unit = { _, _ -> },
     linkText: (target: String) -> String = { it },
+    imageContent: @Composable (MarkdownImage) -> Unit = { ImageFallback(it) },
 ) {
     val parser = remember { MarkdownParser() }
     var initialTargetApplied by rememberSaveable(sourceIdentity, initialFragment, openingToken) {
@@ -131,7 +134,10 @@ fun MarkdownReader(
             ParseState.Loading -> Text(stringResource(R.string.reader_loading), Modifier.padding(20.dp))
             ParseState.Failed -> Text(stringResource(R.string.reader_failed), Modifier.padding(20.dp))
             is ParseState.Ready -> key(sourceIdentity) {
-                ReadingSurface(state.document, { onLink(sourceIdentity, it) }, justifyParagraphs, listState, linkText)
+                CompositionLocalProvider(LocalReaderImage provides imageContent) {
+                    ReadingSurface(state.document, { onLink(sourceIdentity, it) }, justifyParagraphs, listState,
+                        linkText)
+                }
             }
         }
     }
