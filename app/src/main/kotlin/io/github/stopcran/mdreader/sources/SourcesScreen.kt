@@ -80,10 +80,19 @@ private class ReaderSelectionToolbar(private val delegate: TextContextMenuProvid
     /** Key of the list item holding the selection, as of the last time the toolbar was shown. */
     var item: Any? = null
 
+    /** False while the selection's toolbar is hidden, e.g. while a selection handle is dragged. */
+    var showing by mutableStateOf(false)
+        private set
+
     override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
         this.dataProvider = dataProvider
         item = locate?.invoke(dataProvider)
-        delegate.showTextContextMenu(dataProvider)
+        showing = true
+        try {
+            delegate.showTextContextMenu(dataProvider)
+        } finally {
+            showing = false
+        }
     }
 
     // Focus outlives selection after a tap or Copy. The read-only menu's snapshot-aware Copy item does not.
@@ -114,13 +123,15 @@ private fun DismissSelectionScrolledAway(
         }
     }
     LaunchedEffect(selection, listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { keys ->
-            val item = selection.item ?: return@collect
-            if (item !in keys) {
-                selection.item = null
-                if (selection.hasSelection()) focusManager.clearFocus()
+        // Only a shown toolbar counts: a handle drag hides it and may auto-scroll the block away mid-drag.
+        snapshotFlow { selection.showing to listState.layoutInfo.visibleItemsInfo.map { it.key } }
+            .collect { (showing, keys) ->
+                val item = selection.item
+                if (showing && item != null && item !in keys) {
+                    selection.item = null
+                    if (selection.hasSelection()) focusManager.clearFocus()
+                }
             }
-        }
     }
 }
 

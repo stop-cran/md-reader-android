@@ -134,7 +134,13 @@ class SourcesScreenTest {
         selectionBack(dismissal = SelectionDismissal.SCROLL)
     }
 
-    private enum class SelectionDismissal { BACK, TAP, COPY, SCROLL }
+    @Test
+    @Config(sdk = [27])
+    fun `selection survives a handle drag while its block scrolls away and Back clears it`() {
+        selectionBack(dismissal = SelectionDismissal.HANDLE_DRAG_SCROLL)
+    }
+
+    private enum class SelectionDismissal { BACK, TAP, COPY, SCROLL, HANDLE_DRAG_SCROLL }
 
     private class SelectionToolbar : TextContextMenuProvider {
         var visible = false
@@ -159,6 +165,8 @@ class SourcesScreenTest {
             requireNotNull(data).data().components.filterIsInstance<TextContextMenuItem>()
                 .single { it.key == TextContextMenuKeys.CopyKey }.onClick(session)
         }
+
+        fun hasSelection() = data?.data()?.components?.any { it.key == TextContextMenuKeys.CopyKey } == true
     }
 
     private fun selectionBack(
@@ -206,7 +214,36 @@ class SourcesScreenTest {
         when (dismissal) {
             SelectionDismissal.TAP -> rule.onNodeWithText(text).performTouchInput { click(point) }
             SelectionDismissal.COPY -> rule.runOnIdle { toolbar.copy() }
-            SelectionDismissal.SCROLL -> rule.onNodeWithTag("markdown-reader").performScrollToIndex(20)
+            SelectionDismissal.SCROLL -> {
+                rule.onNodeWithTag("markdown-reader").performScrollToIndex(20)
+                rule.runOnIdle {
+                    assertFalse(toolbar.visible)
+                    assertFalse(toolbar.hasSelection())
+                }
+                // The trade-off is intentional: scrolling the block back does not restore the selection.
+                rule.onNodeWithTag("markdown-reader").performScrollToIndex(0)
+                rule.onNodeWithText(text).assertIsDisplayed()
+            }
+            SelectionDismissal.HANDLE_DRAG_SCROLL -> {
+                val handle = rule.onAllNodes(isPopup())[0]
+                handle.performTouchInput {
+                    down(center)
+                    repeat(5) { moveBy(Offset(0f, 8f)) }
+                }
+                rule.runOnIdle { assertFalse(toolbar.visible) }
+                rule.onNodeWithTag("markdown-reader").performScrollToIndex(20)
+                rule.runOnIdle { assertTrue(toolbar.hasSelection()) }
+                rule.onNodeWithTag("markdown-reader").performScrollToIndex(0)
+                handle.performTouchInput { up() }
+                rule.runOnIdle {
+                    assertTrue(toolbar.hasSelection())
+                    dispatcher!!.onBackPressed()
+                }
+                rule.runOnIdle {
+                    assertEquals(0, backs)
+                    assertFalse(toolbar.hasSelection())
+                }
+            }
             SelectionDismissal.BACK -> {
                 if (predictive) {
                     rule.runOnIdle {
