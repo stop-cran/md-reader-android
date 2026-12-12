@@ -23,6 +23,12 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -224,7 +230,7 @@ class SourcesScreenTest {
     }
 
     @Test
-    fun `loaded document renders Markdown in a bounded reader beside source controls`() {
+    fun `loaded document is toolbar free and source actions open from drawer`() {
         val source = DocumentSource("web:document", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
         val state = SourcesState(document = OpenDocument(source, "# Loaded heading\n\nSaved text.", 0L, true))
@@ -238,6 +244,8 @@ class SourcesScreenTest {
         }
         rule.onNodeWithText("Loaded heading").assertIsDisplayed()
         rule.onNodeWithText("Saved text.").assertIsDisplayed()
+        rule.onNodeWithText("Sources").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
         rule.onNodeWithText("Offline copy from", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Sources").performClick()
         rule.onNodeWithText("Recently opened").assertIsDisplayed()
@@ -304,6 +312,7 @@ class SourcesScreenTest {
                 MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
             }
         }
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
         val notice = rule.onNodeWithText("Offline copy from", substring = true)
         notice.performScrollTo().assertIsDisplayed()
         val results = mutableListOf<TextLayoutResult>()
@@ -364,6 +373,98 @@ class SourcesScreenTest {
         assertTrue("Expected landscape width", root.width / rule.density.density >= 600f)
         assertTrue("Reader height: ${reader.height}", reader.height >= 80f * rule.density.density)
         rule.onNodeWithText("Visible").assertIsDisplayed()
-        rule.onNodeWithText("Sources").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Open reader menu").assertIsDisplayed()
+    }
+
+    @Test
+    fun `handle swipe opens drawer and Back dismisses before page navigation`() {
+        var backs = 0
+        var dispatcher: OnBackPressedDispatcher? = null
+        val source = DocumentSource("web:chrome", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MdReaderTheme {
+                SourcesScreen(SourcesState(document = OpenDocument(source, "# Title", 0L, true)),
+                    {}, {}, {}, {}, {}, {}, onBack = { backs++; true })
+            }
+        }
+        rule.onNodeWithTag("reader-menu-handle").performTouchInput {
+            swipe(Offset(2f, centerY), Offset(width + 120f, centerY))
+        }
+        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.runOnIdle { assertEquals(0, backs); dispatcher!!.onBackPressed(); assertEquals(1, backs) }
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
+        rule.onNodeWithText("Close menu").performClick()
+        rule.onNodeWithText("Close menu").assertDoesNotExist()
+    }
+
+    @Test
+    fun `TOC and editable source line and percent use the shared block mapping`() {
+        val source = DocumentSource("web:chrome", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val markdown = (1..30).joinToString("\n\n") { "Paragraph $it." } +
+            "\n\n## Destination\n\n" + (31..60).joinToString("\n\n") { "Paragraph $it." }
+        val parsed = io.github.stopcran.mdreader.core.markdown.MarkdownParser().parse(markdown)
+        val heading = parsed.headings.single()
+        rule.setContent {
+            MdReaderTheme { SourcesScreen(SourcesState(document = OpenDocument(source, markdown, 0L, true)),
+                {}, {}, {}, {}, {}, {}) }
+        }
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("toc-${heading.blockIndex}").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("toc-${heading.blockIndex}").performClick()
+        rule.onNodeWithText("Destination").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
+        showGoTo(3)
+        rule.onNodeWithTag("go-to-line", useUnmergedTree = true).performScrollTo().performTextReplacement("0")
+        rule.onNodeWithText("Go to line").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("go-to-line", useUnmergedTree = true).performScrollTo().performTextReplacement("21")
+        rule.onNodeWithText("Go to line").performScrollTo().performClick()
+        val target = requireNotNull(io.github.stopcran.mdreader.core.reading.ReadingPositions.atLine(parsed, 21))
+        rule.onNodeWithText(parsed.blocks[target.blockIndex].content.text).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
+        showGoTo(3)
+        rule.onNodeWithTag("go-to-percent", useUnmergedTree = true).performScrollTo().performTextReplacement("NaN")
+        rule.onNodeWithText("Go to percentage").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("go-to-percent", useUnmergedTree = true).performScrollTo().performTextReplacement("50")
+        rule.onNodeWithText("Go to percentage").performScrollTo().performClick()
+        val halfway = requireNotNull(io.github.stopcran.mdreader.core.reading.ReadingPositions.atFraction(parsed, 0.5f))
+        rule.onNodeWithText(parsed.blocks[halfway.blockIndex].content.text).assertIsDisplayed()
+    }
+
+    @Test
+    fun `slider jumps using the same source fraction and recents open as explicit roots`() {
+        val source = DocumentSource("web:chrome", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val markdown = (1..80).joinToString("\n\n") { "Paragraph $it." }
+        val recent = DocumentRecord("web:recent", "https://example.com/recent.md", "https://example.com/recent.md",
+            "Recent document", "unused.document", 0L, null, null, 0L, 0L)
+        var opened = ""
+        rule.setContent {
+            MdReaderTheme { SourcesScreen(SourcesState(document = OpenDocument(source, markdown, 0L, true),
+                recents = listOf(recent)), { opened = it }, {}, {}, {}, {}, {}) }
+        }
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
+        showGoTo(2)
+        rule.onNodeWithTag("go-to-slider", useUnmergedTree = true).performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) {
+            it(0.5f)
+        }
+        val parsed = io.github.stopcran.mdreader.core.markdown.MarkdownParser().parse(markdown)
+        val target = requireNotNull(io.github.stopcran.mdreader.core.reading.ReadingPositions.atFraction(parsed, 0.5f))
+        rule.onNodeWithText(parsed.blocks[target.blockIndex].content.text).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Open reader menu").performClick()
+        showGoTo(2)
+        rule.onNodeWithTag("reader-drawer").performScrollToIndex(4)
+        rule.onNodeWithText("Recent document").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(recent.sourceUrl, opened) }
+    }
+
+    private fun showGoTo(index: Int) {
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("reader-drawer").performScrollToIndex(index)
     }
 }

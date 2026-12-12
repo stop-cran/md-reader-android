@@ -24,4 +24,24 @@
     <string name="no_external_handler">No external app can open this link.</string>
     <string name="open_external_link">Open link with</string>
     <string name="section_missing">Section “%1$s” was not found.</string>
+    <string name="open_reader_menu">Open reader menu</string>
+    <string name="close_menu">Close menu</string>
+    <string name="contents">Contents</string>
+    <string name="no_headings">No headings in this document.</string>
+    <string name="go_to">Go to</string>
+    <string name="source_line">Source line</string>
+    <string name="percentage">Percentage</string>
+    <string name="go_to_line">Go to line</string>
+    <string name="go_to_percent">Go to percentage</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="paragraph_alignment">Paragraph alignment</string>
+    <string name="justified">Justified</string>
+    <string name="left_aligned">Left aligned</string>
+    <string name="open_sources">Open URL / manage recents</string>
+    <string name="settings_failed">Reader settings could not be saved.</string>
+    <string name="line_range">Enter a source line from 1 to %1$d.</string>
+    <string name="percent_range">Enter a percentage from 0 to 100.</string>
 </resources>

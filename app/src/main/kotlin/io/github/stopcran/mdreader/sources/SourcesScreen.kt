@@ -5,7 +5,6 @@ import android.os.Looper
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,13 +44,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.stopcran.mdreader.R
+import io.github.stopcran.mdreader.ReaderSettings
+import io.github.stopcran.mdreader.ReaderTheme
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
 import io.github.stopcran.mdreader.core.reading.ReadingPosition
 import io.github.stopcran.mdreader.reader.MarkdownReader
@@ -131,7 +132,7 @@ private fun SourceControls(
 }
 
 @Composable
-private fun SourceStatus(state: SourcesState) {
+internal fun SourceStatus(state: SourcesState) {
     Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
         if (state.loading) CircularProgressIndicator()
         state.error?.let {
@@ -156,6 +157,9 @@ internal fun SourcesScreen(
     onPosition: (visitId: String, position: ReadingPosition, settled: Boolean) -> Unit = { _, _, _ -> },
     onInitialTarget: (visitId: String, outcome: InitialTargetOutcome) -> Unit = { _, _ -> },
     onNoticeShown: () -> Unit = {},
+    settings: ReaderSettings = ReaderSettings(),
+    onTheme: (ReaderTheme) -> Unit = {},
+    onJustify: (Boolean) -> Unit = {},
 ) {
     var url by rememberSaveable { mutableStateOf("") }
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
@@ -174,26 +178,25 @@ internal fun SourcesScreen(
     }
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val document = state.document
             if (document == null) {
-                SourceList(state, url, { url = it }, onOpen, onPick, onFolder, onRemove, onClear)
+                SourceList(state, url, { url = it }, onOpen, onPick, onFolder, onRemove, onClear,
+                    Modifier.padding(16.dp))
             } else {
                 val visitId = state.session.current?.id
-                ReaderHeader(state) { showSources = true }
-                MarkdownReader(
-                    markdown = document.text,
-                    sourceIdentity = document.source.identity,
-                    onLink = { _, target -> onLink(target) },
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    initialFragment = state.initialFragment,
-                    openingToken = state.openingToken,
-                    initialPosition = state.initialPosition,
-                    onInitialTarget = { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
-                    onPositionChange = { position, settled -> visitId?.let { onPosition(it, position, settled) } },
-                )
+                val listState = rememberSaveable(document.source.identity, saver = LazyListState.Saver) {
+                    LazyListState()
+                }
+                ReaderChrome(state, listState, settings, onTheme, onJustify,
+                    { showSources = true }, onOpen, onPick) {
+                    DocumentReading(state, listState, settings, onLink,
+                        { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
+                        { position, settled -> visitId?.let { onPosition(it, position, settled) } },
+                        { showSources = true })
+                }
             }
         }
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
@@ -214,27 +217,45 @@ internal fun SourcesScreen(
 }
 
 @Composable
-private fun ReaderHeader(state: SourcesState, onSources: () -> Unit) {
-    Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
-        Row {
-            Text(state.document?.source?.title.orEmpty(), modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = onSources) { Text(stringResource(R.string.sources)) }
-            if (state.loading) CircularProgressIndicator()
-        }
-        // Attention precedes the wrapping date so the details entry stays inside the bounded header.
-        if (state.error != null || state.permissionWarning) {
-            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onSources),
-                contentAlignment = Alignment.CenterStart) {
-                Text(stringResource(R.string.source_attention), color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun DocumentReading(
+    state: SourcesState,
+    listState: LazyListState,
+    settings: ReaderSettings,
+    onLink: (String) -> Unit,
+    onInitialTarget: (InitialTargetOutcome) -> Unit,
+    onPosition: (ReadingPosition, Boolean) -> Unit,
+    onSources: () -> Unit,
+) {
+    val document = requireNotNull(state.document)
+    Box(Modifier.fillMaxSize()) {
+        MarkdownReader(
+            markdown = document.text,
+            sourceIdentity = document.source.identity,
+            onLink = { _, target -> onLink(target) },
+            modifier = Modifier.fillMaxSize(),
+            listState = listState,
+            justifyParagraphs = settings.justify,
+            initialFragment = state.initialFragment,
+            openingToken = state.openingToken,
+            initialPosition = state.initialPosition,
+            onInitialTarget = onInitialTarget,
+            onPositionChange = onPosition,
+        )
+        if (state.error != null || state.permissionWarning || state.loading) {
+            TextButton(onClick = onSources,
+                modifier = Modifier.align(Alignment.BottomCenter).heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.source_attention), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        state.document?.takeIf { it.stored }?.let {
-            Text(stringResource(R.string.offline_copy,
-                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.fetchedAt))),
-                style = MaterialTheme.typography.bodySmall)
-        }
+    }
+}
+
+@Composable
+internal fun OfflineDate(state: SourcesState) {
+    state.document?.takeIf { it.stored }?.let {
+        Text(stringResource(R.string.offline_copy,
+            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.fetchedAt))),
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 

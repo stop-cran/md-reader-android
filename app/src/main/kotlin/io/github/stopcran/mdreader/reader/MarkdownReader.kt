@@ -167,7 +167,7 @@ private sealed interface ParseState {
 }
 
 /** Scrolls so [target]'s block is first, offset by its fraction of the block's measured height. */
-private suspend fun LazyListState.scrollToBlock(target: BlockTarget) {
+internal suspend fun LazyListState.scrollToBlock(target: BlockTarget) {
     scrollToItem(target.blockIndex)
     if (target.blockFraction <= 0f) return
     val size = snapshotFlow { layoutInfo.visibleItemsInfo.firstOrNull { it.index == target.blockIndex }?.size }
