@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -43,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -60,6 +66,20 @@ import java.text.DateFormat
 import java.util.Date
 
 private const val SOURCE_SHEET_HEIGHT = 0.85f
+
+private class ReaderSelectionToolbar(private val delegate: TextContextMenuProvider) : TextContextMenuProvider {
+    private var dataProvider: TextContextMenuDataProvider? = null
+
+    override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+        this.dataProvider = dataProvider
+        delegate.showTextContextMenu(dataProvider)
+    }
+
+    // Focus outlives selection after a tap or Copy. The read-only menu's snapshot-aware Copy item does not.
+    // Keep observing it while the toolbar is hidden (e.g. while dragging a selection handle).
+    fun hasSelection(): Boolean =
+        dataProvider?.data()?.components?.any { it.key == TextContextMenuKeys.CopyKey } == true
+}
 
 /**
  * Like `BackHandler`, but Back that [onBack] does not handle is forwarded to the next handler (normally the
@@ -168,8 +188,20 @@ internal fun SourcesScreen(
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
         mutableStateOf(false)
     }
-    // Back restores the previous visit, closes the document at the root, or cancels a pending load (#6).
-    ForwardingBackHandler(enabled = state.document != null || state.loading, onBack = onBack)
+    val focusManager = LocalFocusManager.current
+    val toolbar = LocalTextContextMenuToolbarProvider.current
+    val selection = remember(toolbar, state.document?.source?.identity, state.openingToken) {
+        toolbar?.let { ReaderSelectionToolbar(it) }
+    }
+    // The drawer remains above this callback; selection dismisses before any durable navigation (#36).
+    ForwardingBackHandler(enabled = state.document != null || state.loading) {
+        if (selection?.hasSelection() == true) {
+            focusManager.clearFocus()
+            true
+        } else {
+            onBack()
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val missingNotice = state.missingSection?.let { stringResource(R.string.section_missing, it) }
     LaunchedEffect(missingNotice) {
@@ -195,10 +227,12 @@ internal fun SourcesScreen(
                 }
                 ReaderChrome(state, listState, settings, onTheme, onJustify,
                     { showSources = true }, onOpen, onPick) {
-                    DocumentReading(state, listState, settings, onLink,
-                        { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
-                        { position, settled -> visitId?.let { onPosition(it, position, settled) } },
-                        { showSources = true }, linkText)
+                    CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides selection) {
+                        DocumentReading(state, listState, settings, onLink,
+                            { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
+                            { position, settled -> visitId?.let { onPosition(it, position, settled) } },
+                            { showSources = true }, linkText)
+                    }
                 }
             }
         }

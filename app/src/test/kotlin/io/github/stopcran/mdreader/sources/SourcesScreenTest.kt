@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -52,10 +53,17 @@ import io.github.stopcran.mdreader.MdReaderTheme
 import io.github.stopcran.mdreader.ReaderSettings
 import io.github.stopcran.mdreader.core.markdown.MarkdownParser
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import io.github.stopcran.mdreader.core.DocumentSource
 import io.github.stopcran.mdreader.data.OpenDocument
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,6 +96,143 @@ class SourcesScreenTest {
             state = state.copy(document = null)
         }
         rule.runOnIdle { assertFalse(dispatcher!!.hasEnabledCallbacks()) }
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun `Back clears a block selection before closing the root document`() {
+        selectionBack()
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun `predictive Back clears selection and cancellation keeps it`() {
+        selectionBack(predictive = true)
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun `drawer Back precedes selection Back and document Back`() {
+        selectionBack(drawer = true)
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun `Back navigates immediately after a tap cleared selection`() {
+        selectionBack(dismissal = SelectionDismissal.TAP)
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun `Back navigates immediately after Copy cleared selection`() {
+        selectionBack(dismissal = SelectionDismissal.COPY)
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun `Back navigates immediately after the selected block scrolls away`() {
+        selectionBack(dismissal = SelectionDismissal.SCROLL)
+    }
+
+    private enum class SelectionDismissal { BACK, TAP, COPY, SCROLL }
+
+    private class SelectionToolbar : TextContextMenuProvider {
+        var visible = false
+        var data: TextContextMenuDataProvider? = null
+        private var closed = CompletableDeferred<Unit>()
+        private val session = object : TextContextMenuSession {
+            override fun close() { closed.complete(Unit) }
+        }
+
+        override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+            data = dataProvider
+            closed = CompletableDeferred()
+            visible = true
+            try {
+                closed.await()
+            } finally {
+                visible = false
+            }
+        }
+
+        fun copy() {
+            requireNotNull(data).data().components.filterIsInstance<TextContextMenuItem>()
+                .single { it.key == TextContextMenuKeys.CopyKey }.onClick(session)
+        }
+    }
+
+    private fun selectionBack(
+        predictive: Boolean = false,
+        drawer: Boolean = false,
+        dismissal: SelectionDismissal = SelectionDismissal.BACK,
+    ) {
+        val source = DocumentSource("web:selection", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val text = "Ordinary selectable text."
+        val markdown = "# Title\n\n$text\n\n" + (1..40).joinToString("\n\n") { "Paragraph $it." }
+        var state by mutableStateOf(SourcesState(document = OpenDocument(source, markdown, 0L, true)))
+        val toolbar = SelectionToolbar()
+        var backs = 0
+        var dispatcher: OnBackPressedDispatcher? = null
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar) {
+                MdReaderTheme {
+                    SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = {
+                        backs++
+                        state = state.copy(document = null)
+                        true
+                    })
+                }
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val point = layouts.single().getBoundingBox(3).center
+        rule.onNodeWithText(text).performTouchInput { down(point) }
+        rule.mainClock.advanceTimeBy(800)
+        rule.onNodeWithText(text).performTouchInput { up() }
+        rule.runOnIdle {
+            assertTrue(rule.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
+            assertTrue(toolbar.visible)
+        }
+        if (drawer) {
+            openMenu()
+            rule.runOnIdle { dispatcher!!.onBackPressed() }
+            rule.onNodeWithText("Close menu").assertDoesNotExist()
+            rule.runOnIdle { assertEquals(0, backs) }
+        }
+        when (dismissal) {
+            SelectionDismissal.TAP -> rule.onNodeWithText(text).performTouchInput { click(point) }
+            SelectionDismissal.COPY -> rule.runOnIdle { toolbar.copy() }
+            SelectionDismissal.SCROLL -> rule.onNodeWithTag("markdown-reader").performScrollToIndex(20)
+            SelectionDismissal.BACK -> {
+                if (predictive) {
+                    rule.runOnIdle {
+                        dispatcher!!.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT))
+                        dispatcher!!.dispatchOnBackProgressed(BackEventCompat(40f, 0f, .5f, BackEventCompat.EDGE_LEFT))
+                        dispatcher!!.dispatchOnBackCancelled()
+                    }
+                    rule.runOnIdle {
+                        assertEquals(0, backs)
+                        assertTrue(rule.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
+                        assertTrue(toolbar.visible)
+                        dispatcher!!.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_RIGHT))
+                    }
+                }
+                rule.runOnIdle { dispatcher!!.onBackPressed() }
+                rule.onNodeWithText(text).assertIsDisplayed()
+                rule.runOnIdle { assertEquals(0, backs) }
+            }
+        }
+        rule.runOnIdle {
+            assertTrue(rule.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty())
+            assertFalse(toolbar.visible)
+        }
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        rule.runOnIdle { assertEquals(1, backs) }
+        rule.onNodeWithText("MD Reader").assertIsDisplayed()
     }
 
     @Test

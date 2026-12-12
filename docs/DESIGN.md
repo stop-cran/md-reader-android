@@ -175,6 +175,17 @@ Back (button and predictive gesture, through a `SourcesScreen` back callback
 that forwards Back it does not handle) restores the previous
 visit's own position, never its original fragment; Back at the root closes the
 document once the closed state is persisted, so a restart shows the home screen.
+Before navigation, a completed Back clears an active block-local text selection
+and its toolbar by clearing selection focus; a cancelled predictive Back leaves
+both untouched. The drawer still handles Back first (D-009). Selection is checked
+through the snapshot-aware Copy item of the reader's read-only text context menu,
+not focus alone: focus can remain after a tap or Copy has already cleared the
+selection. The observer retains the data provider while the toolbar is temporarily
+hidden, so dragging a selection handle does not enable document navigation.
+`TextContextMenuProvider`, its composition local and `TextContextMenuKeys` are
+public, non-experimental APIs in the pinned Compose Foundation 1.11.4; only reader
+text is wrapped, leaving drawer and source-entry text fields unchanged. No
+navigation/checkpoint writes occur for selection dismissal. (#36)
 Back while a load or in-document link push is pending (including an initial load
 from home) cancels it instead of popping and re-persists the displayed stack; a
 new navigation that replaces a pending one does the same before it starts, so a
