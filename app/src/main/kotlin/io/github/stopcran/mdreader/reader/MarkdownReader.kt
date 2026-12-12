@@ -80,14 +80,14 @@ fun MarkdownReader(
                     Log.e("MarkdownReader", "Markdown source mapping failed", failure)
                     ParseState.Failed
                 }
-                LaunchedEffect(parsed, sourceIdentity, initialFragment) {
-                    val state = parsed
-                    if (state is ParseState.Ready && initialFragment != null && !initialTargetApplied) {
-                        state.document.blockForAnchor(initialFragment)?.let { listState.scrollToItem(it) }
-                        initialTargetApplied = true
-                    }
-                }
             }
+        }
+    }
+    LaunchedEffect(parsed, sourceIdentity, initialFragment) {
+        val state = parsed
+        if (state is ParseState.Ready && initialFragment != null && !initialTargetApplied) {
+            state.document.blockForAnchor(initialFragment)?.let { listState.scrollToItem(it) }
+            initialTargetApplied = true
         }
     }
     Surface(modifier) {

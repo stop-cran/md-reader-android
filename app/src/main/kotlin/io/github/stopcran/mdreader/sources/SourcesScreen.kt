@@ -31,6 +31,36 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
+private fun SourceControls(
+    state: SourcesState,
+    url: String,
+    onUrlChange: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onPick: () -> Unit,
+    onFolder: () -> Unit,
+) {
+    Column {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+        OutlinedTextField(value = url, onValueChange = onUrlChange,
+            label = { Text(stringResource(R.string.document_url)) }, singleLine = true,
+            modifier = Modifier.fillMaxWidth())
+        Row {
+            Button(onClick = { onOpen(url) }, enabled = url.isNotBlank()) {
+                Text(stringResource(R.string.open_url))
+            }
+            TextButton(onClick = onPick) { Text(stringResource(R.string.pick_document)) }
+            TextButton(onClick = onFolder) { Text(stringResource(R.string.pick_folder)) }
+        }
+        if (state.loading) CircularProgressIndicator()
+        state.error?.let {
+            Text(stringResource(R.string.source_error, it), color = MaterialTheme.colorScheme.error)
+        }
+        if (state.permissionWarning) Text(stringResource(R.string.permission_warning))
+        if (state.folderGranted) Text(stringResource(R.string.folder_saved))
+    }
+}
+
+@Composable
 internal fun SourcesScreen(
     state: SourcesState,
     onOpen: (String) -> Unit,
@@ -46,25 +76,7 @@ internal fun SourcesScreen(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                OutlinedTextField(value = url, onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.document_url)) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth())
-                Row {
-                    Button(onClick = { onOpen(url) }, enabled = url.isNotBlank()) {
-                        Text(stringResource(R.string.open_url))
-                    }
-                    TextButton(onClick = onPick) { Text(stringResource(R.string.pick_document)) }
-                    TextButton(onClick = onFolder) { Text(stringResource(R.string.pick_folder)) }
-                }
-                if (state.loading) CircularProgressIndicator()
-                state.error?.let {
-                    Text(stringResource(R.string.source_error, it), color = MaterialTheme.colorScheme.error)
-                }
-                if (state.permissionWarning) Text(stringResource(R.string.permission_warning))
-                if (state.folderGranted) Text(stringResource(R.string.folder_saved))
-            }
+            SourceControls(state, url, { url = it }, onOpen, onPick, onFolder)
             state.document?.let { document ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(document.source.title, style = MaterialTheme.typography.titleLarge)
