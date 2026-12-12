@@ -10,6 +10,8 @@ import kotlin.math.floor
  * (UTF-16, original input) and line; [blockFraction] is how far (0..1) that block's rendered height is scrolled
  * past the top. [documentFraction] is the source-line fraction shared with the slider and go-to mapping.
  * Fingerprints are [String.hashCode] values, used only to detect changed content, never as identity.
+ * [duplicateOrdinal] is the anchor's index among the [duplicateCount] blocks sharing its fingerprint, so a changed
+ * document with the same number of copies maps back to the same copy.
  */
 data class ReadingPosition(
     val sourceOffset: Int,
@@ -18,6 +20,8 @@ data class ReadingPosition(
     val documentFraction: Float,
     val blockFingerprint: Int,
     val documentFingerprint: Int,
+    val duplicateOrdinal: Int = 0,
+    val duplicateCount: Int = 1,
 )
 
 /** A resolved scroll target: lazy-list block index plus fraction of that block's height. */
@@ -49,21 +53,26 @@ object ReadingPositions {
         val index = blockIndex.coerceIn(0, document.blocks.lastIndex)
         val block = document.blocks[index]
         val fraction = blockFraction.clean()
+        val fingerprint = text.blockText(block).hashCode()
+        val copies = document.copiesOf(text, fingerprint)
         return ReadingPosition(
             sourceOffset = block.source.startOffset,
             sourceLine = block.source.startLine,
             blockFraction = fraction,
             documentFraction = fractionOf(document, index, fraction),
-            blockFingerprint = text.blockText(block).hashCode(),
+            blockFingerprint = fingerprint,
             documentFingerprint = text.hashCode(),
+            duplicateOrdinal = copies.indexOf(index).coerceAtLeast(0),
+            duplicateCount = copies.size,
         )
     }
 
     /**
-     * Maps [position] onto [document]/[text]. Unchanged text maps by source offset exactly. Changed text keeps a
-     * same-text block still at the saved offset, else picks the same-text block nearest the projected source line
-     * (so duplicates resolve to the closest copy), then falls back to the source-line percentage. Returns null only
-     * for documents without blocks.
+     * Maps [position] onto [document]/[text]. Unchanged text maps by source offset exactly. Changed text with the
+     * same number of same-text blocks maps to the copy with the saved [ReadingPosition.duplicateOrdinal], whatever
+     * was edited around it. If copies were added or removed, the copy nearest the projected source line is chosen
+     * (ambiguous: it may be a different copy). Without a same-text block the source-line percentage is used.
+     * Returns null only for documents without blocks.
      */
     fun resolve(document: MarkdownDocument, text: String, position: ReadingPosition): InitialTarget? {
         val exact = if (text.hashCode() == position.documentFingerprint) {
@@ -78,15 +87,13 @@ object ReadingPositions {
             )
             expected == null -> null
             else -> {
-                // Edits only after the anchor leave it at its saved offset: keep it, so appended text never moves
-                // it onto a later duplicate. Otherwise edits before it shifted it, so the duplicate nearest the
-                // projected source line is chosen; the saved line would pick an earlier copy after a prepend.
-                val same = document.blocks.indices.filter {
-                    text.blockText(document.blocks[it]).hashCode() == position.blockFingerprint
-                }
+                val same = document.copiesOf(text, position.blockFingerprint)
                 val expectedLine = position.documentFraction.clean() * document.lineCount.coerceAtLeast(1) + 1
-                val kept = same.firstOrNull { document.blocks[it].source.startOffset == position.sourceOffset }
-                    ?: same.minByOrNull { abs(document.blocks[it].source.startLine - expectedLine) }
+                val kept = if (same.size == position.duplicateCount) {
+                    same.getOrNull(position.duplicateOrdinal)
+                } else {
+                    same.minByOrNull { abs(document.blocks[it].source.startLine - expectedLine) }
+                }
                 val target = kept?.let { BlockTarget(it, position.blockFraction.clean()) } ?: expected
                 InitialTarget(target, InitialTargetOutcome.RELOCATED)
             }
@@ -145,6 +152,10 @@ object ReadingPositions {
 }
 
 private fun MarkdownBlock.lineSpan(): Int = (source.endLine - source.startLine + 1).coerceAtLeast(1)
+
+/** Indices of blocks whose source text has [fingerprint], in document order. */
+private fun MarkdownDocument.copiesOf(text: String, fingerprint: Int): List<Int> =
+    blocks.indices.filter { text.blockText(blocks[it]).hashCode() == fingerprint }
 
 private fun String.blockText(block: MarkdownBlock): String =
     substring(block.source.startOffset.coerceIn(0, length), block.source.endOffset.coerceIn(0, length))

@@ -68,6 +68,68 @@ class ReadingPositionsTest {
         assertEquals(first, resolved.target.blockIndex)
     }
 
+    private val duplicates = "Intro.\n\nSame.\n\nMiddle.\n\nSame.\n\nEnd."
+    private val append100 = (1..100).joinToString("") { "\n\nAppended $it." }
+    private val prepend100 = (1..100).joinToString("") { "Prepended $it.\n\n" }
+
+    /** Captures copy [copy] of "Same." in [original], resolves in [edited] and returns the chosen copy number. */
+    private fun resolvedCopy(original: String, edited: String, copy: Int, same: String = "Same."): Int {
+        val before = parser.parse(original)
+        val anchor = before.blocks.indices.filter { before.blocks[it].content.text == same }[copy]
+        val position = requireNotNull(ReadingPositions.capture(before, original, anchor, 0f))
+        val after = parser.parse(edited)
+        val target = requireNotNull(ReadingPositions.resolve(after, edited, position)).target.blockIndex
+        return after.blocks.indices.filter { after.blocks[it].content.text == same }.indexOf(target)
+    }
+
+    @Test
+    fun `length-changing edit before the anchor plus an append keeps the same duplicate`() {
+        assertEquals(0, resolvedCopy(duplicates, duplicates.replace("Intro.", "Introduction.") + append100, 0))
+    }
+
+    @Test
+    fun `one prepended paragraph plus an append keeps the same duplicate`() {
+        assertEquals(0, resolvedCopy(duplicates, "Added.\n\n$duplicates$append100", 0))
+    }
+
+    @Test
+    fun `a prepend keeps the later duplicate`() {
+        assertEquals(1, resolvedCopy(duplicates, "Added.\n\nMore.\n\n$duplicates", 1))
+    }
+
+    @Test
+    fun `a long prepend keeps an early anchor in a long document on its duplicate`() {
+        val long = duplicates + append100
+        assertEquals(1, resolvedCopy(long, prepend100 + long, 1))
+    }
+
+    @Test
+    fun `another duplicate landing on the saved offset does not capture the anchor`() {
+        val sections = (1..6).joinToString("\n\n") { "## A$it\n\nSame." }
+        val original = "Note: remove\n\n$sections"
+        val edited = sections
+        val before = parser.parse(original)
+        val after = parser.parse(edited)
+        val copies = { d: io.github.stopcran.mdreader.core.markdown.MarkdownDocument ->
+            d.blocks.indices.filter { d.blocks[it].content.text == "Same." }
+        }
+        // Precondition of the probe: a different copy now starts exactly at the anchor's saved offset.
+        assertEquals(before.blocks[copies(before)[2]].source.startOffset,
+            after.blocks[copies(after)[3]].source.startOffset)
+        assertEquals(2, resolvedCopy(original, edited, 2))
+    }
+
+    @Test
+    fun `edits after the anchor keep its duplicate`() {
+        assertEquals(1, resolvedCopy(duplicates, duplicates.replace("End.", "The end, edited."), 1))
+    }
+
+    @Test
+    fun `added copies fall back to the copy nearest the projected source line`() {
+        val edited = duplicates.replace("Middle.", "Middle.\n\nSame.")
+        assertEquals(2, resolvedCopy(duplicates, edited, 1))
+    }
+
     @Test
     fun `anchor block gone after refresh falls back to the source-line percentage`() {
         val position = requireNotNull(ReadingPositions.capture(document, text, 1, 0f))

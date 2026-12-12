@@ -314,6 +314,61 @@ class SourcesViewModelTest {
         }
     }
 
+    @Test
+    fun `a second Back during a pending root close keeps it closing`() {
+        val writer = HeldWriter()
+        try {
+            val model = model(repository(HttpTransport { _, _ -> result("# A") }), writer.dispatcher)
+            model.open("https://example.com/a.md")
+            idle(model)
+            writer.hold()
+            model.back()
+            writer.awaitQueued(1)
+            model.back()
+            writer.release()
+            idle(model)
+            assertNull(model.state.value.document)
+            assertTrue(ReadingStateStore(database).session().isClosed)
+        } finally {
+            writer.shutdown()
+        }
+    }
+
+    @Test
+    fun `anchor push neither shows progress nor clears the displayed document's attention`() {
+        val writer = HeldWriter()
+        try {
+            val model = model(repository(HttpTransport { _, _ -> result("# A\n\n## Part") }), writer.dispatcher)
+            model.open("https://example.com/a.md")
+            idle(model)
+            model.report(IOException("Refresh failed"))
+            writer.hold()
+            model.followAnchor("part")
+            writer.awaitQueued(1)
+            assertFalse(model.state.value.loading)
+            assertEquals("Refresh failed", model.state.value.error)
+            writer.release()
+            idle(model)
+            assertEquals("part", model.state.value.initialFragment)
+            assertEquals("Refresh failed", model.state.value.error)
+            assertFalse(model.state.value.loading)
+        } finally {
+            writer.shutdown()
+        }
+    }
+
+    @Test
+    fun `Back on the home screen changes nothing`() {
+        val model = model(repository(HttpTransport { _, _ -> result("# A") }))
+        model.report(IOException("Earlier failure"))
+        model.back()
+        assertFalse(model.state.value.loading)
+        assertEquals("Earlier failure", model.state.value.error)
+        idle(model)
+        assertNull(model.state.value.document)
+        assertEquals("Earlier failure", model.state.value.error)
+    }
+
     private fun position(offset: Int) = ReadingPosition(offset, 1, 0.5f, 0.1f, offset, 0)
 
     /** A serial writer that can be held, so tests control when queued reading-state writes run. */

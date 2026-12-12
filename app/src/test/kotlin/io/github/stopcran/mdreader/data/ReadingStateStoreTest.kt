@@ -40,7 +40,8 @@ class ReadingStateStoreTest {
         .build()
         .also { opened += it }
 
-    private fun position(offset: Int, fraction: Float = 0.5f) = ReadingPosition(offset, 3, fraction, 0.25f, 7, 9)
+    private fun position(offset: Int, fraction: Float = 0.5f) =
+        ReadingPosition(offset, 3, fraction, 0.25f, 7, 9, duplicateOrdinal = 2, duplicateCount = 4)
 
     @Test
     fun `migration from the exported version 1 schema keeps documents and adds reading state`() {

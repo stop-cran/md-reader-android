@@ -140,14 +140,18 @@ navigation and history: D-008.
 **D-008 Reading position and navigation history** — A reading position is
 pixel-free: the first visible block's source start offset and line, the fraction
 (0..1) of that block's rendered height scrolled past the top, the source-line
-fraction of the document, and `String.hashCode` fingerprints of the block's
-source text and of the whole text. `:core` `ReadingPositions` maps it back:
+fraction of the document, `String.hashCode` fingerprints of the block's
+source text and of the whole text, and the anchor's duplicate ordinal among the
+blocks with the same fingerprint plus their count. `:core` `ReadingPositions` maps it back:
 unchanged text resolves by exact source offset (so duplicate blocks stay
-distinct); changed text (refresh) keeps a same-text block still at the saved
-offset (edits only after it, so appended text never moves an unchanged anchor
-onto a later duplicate), else picks the same-text block nearest the projected
-source line (edits before it shift it; the saved line would pick an earlier
-duplicate after a prepend), else the source-line percentage. The same source-line
+distinct). Changed text (refresh) with the same number of same-text blocks
+resolves to the copy with the saved ordinal, whatever was inserted, removed or
+edited around it (appends, prepends, length-changing edits before the anchor, or
+another copy landing on the saved offset). If same-text copies were added or
+removed, the case is ambiguous: the copy nearest the projected source line (the
+saved source-line fraction applied to the new text) is chosen, which can be a
+different copy than the one read. With no same-text block left, the source-line
+percentage is used. The same source-line
 fraction and `atFraction`/`lineOf`/`atLine` are the one mapping for #7's slider
 and go-to number. Rotation, font scale and width changes keep the anchor block
 because the reader re-resolves its last anchor after recreation; the offset
@@ -165,9 +169,14 @@ position. In-app Markdown links and in-document `#anchor` links push a visit.
 Back (button and predictive gesture via `BackHandler`) restores the previous
 visit's own position, never its original fragment; Back at the root closes the
 document once the closed state is persisted, so a restart shows the home screen.
-Back while a navigation is pending (load, in-document link push or close, including
-an initial load from home) cancels it instead of popping and re-persists the
-displayed stack; a cancelled start-up restore keeps the persisted stack. The stack is
+Back while a load or in-document link push is pending (including an initial load
+from home) cancels it instead of popping and re-persists the displayed stack; a
+cancelled start-up restore keeps the persisted stack. A pending root close is not
+cancelled by a repeated Back, so pressing Back twice to leave stays closed. Back on
+the home screen does nothing; it can still arrive there, because a predictive
+gesture started while a start-up restore was loading delivers Back after the
+handler is disabled. In-document link pushes and closes keep the displayed
+document's attention and permission notices and show no progress indicator. The stack is
 capped at 100 visits, dropping the oldest. App restart rebuilds the whole
 persisted stack (not a new root) with each visit's position.
 
@@ -207,8 +216,9 @@ document cannot report into a newer visit. New text for the same token
 - A pre-long-press drag on a link scrolls without following or copying; a link
   tap follows its callback once, and long-press copies rather than follows.
 - Selection is block-local and begins on long-press, not quick double-tap.
-- Reading positions are source anchors with fractions, never pixels; a missing
-  anchor block falls back to the same-text block, then the source-line percentage.
+- Reading positions are source anchors with fractions, never pixels; changed text
+  keeps the same duplicate when the copy count is unchanged, else the copy nearest
+  the projected line, then falls back to the source-line percentage.
 - Each back-stack visit has its own position; Back at the root closes the
   document and the closed state is persisted. Every navigation action is
   persisted before display; scroll checkpoints lose at most 400 ms.

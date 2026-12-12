@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "8bb0a4aa509de028dc2c99b973299364",
+    "identityHash": "def09c7b5426419259dd24f731658f17",
     "entities": [
       {
         "tableName": "documents",
@@ -117,7 +117,7 @@
       },
       {
         "tableName": "navigation_visits",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`visitId` TEXT NOT NULL, `ordinal` INTEGER NOT NULL, `url` TEXT NOT NULL, `identity` TEXT NOT NULL, `fragment` TEXT, `fragmentPending` INTEGER NOT NULL, `position_sourceOffset` INTEGER, `position_sourceLine` INTEGER, `position_blockFraction` REAL, `position_documentFraction` REAL, `position_blockFingerprint` INTEGER, `position_documentFingerprint` INTEGER, PRIMARY KEY(`visitId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`visitId` TEXT NOT NULL, `ordinal` INTEGER NOT NULL, `url` TEXT NOT NULL, `identity` TEXT NOT NULL, `fragment` TEXT, `fragmentPending` INTEGER NOT NULL, `position_sourceOffset` INTEGER, `position_sourceLine` INTEGER, `position_blockFraction` REAL, `position_documentFraction` REAL, `position_blockFingerprint` INTEGER, `position_documentFingerprint` INTEGER, `position_duplicateOrdinal` INTEGER, `position_duplicateCount` INTEGER, PRIMARY KEY(`visitId`))",
         "fields": [
           {
             "fieldPath": "visitId",
@@ -183,6 +183,16 @@
             "fieldPath": "position.documentFingerprint",
             "columnName": "position_documentFingerprint",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "position.duplicateOrdinal",
+            "columnName": "position_duplicateOrdinal",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "position.duplicateCount",
+            "columnName": "position_duplicateCount",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -194,7 +204,7 @@
       },
       {
         "tableName": "reading_positions",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`identity` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `sourceOffset` INTEGER NOT NULL, `sourceLine` INTEGER NOT NULL, `blockFraction` REAL NOT NULL, `documentFraction` REAL NOT NULL, `blockFingerprint` INTEGER NOT NULL, `documentFingerprint` INTEGER NOT NULL, PRIMARY KEY(`identity`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`identity` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `sourceOffset` INTEGER NOT NULL, `sourceLine` INTEGER NOT NULL, `blockFraction` REAL NOT NULL, `documentFraction` REAL NOT NULL, `blockFingerprint` INTEGER NOT NULL, `documentFingerprint` INTEGER NOT NULL, `duplicateOrdinal` INTEGER NOT NULL, `duplicateCount` INTEGER NOT NULL, PRIMARY KEY(`identity`))",
         "fields": [
           {
             "fieldPath": "identity",
@@ -243,6 +253,18 @@
             "columnName": "documentFingerprint",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "position.duplicateOrdinal",
+            "columnName": "duplicateOrdinal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position.duplicateCount",
+            "columnName": "duplicateCount",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -255,7 +277,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8bb0a4aa509de028dc2c99b973299364')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'def09c7b5426419259dd24f731658f17')"
     ]
   }
 }

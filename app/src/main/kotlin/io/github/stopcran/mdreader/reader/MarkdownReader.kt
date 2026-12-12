@@ -182,14 +182,17 @@ private val PositionSaver = Saver<ReadingPosition?, List<List<Number>>>(
                 listOf(it.sourceOffset, it.sourceLine),
                 listOf(it.blockFingerprint, it.documentFingerprint),
                 listOf(it.blockFraction, it.documentFraction),
+                listOf(it.duplicateOrdinal, it.duplicateCount),
             )
         }
     },
-    restore = { (source, fingerprints, fractions) ->
-        val (offset, line) = source.map { it.toInt() }
-        val (blockFingerprint, documentFingerprint) = fingerprints.map { it.toInt() }
-        val (blockFraction, documentFraction) = fractions.map { it.toFloat() }
-        ReadingPosition(offset, line, blockFraction, documentFraction, blockFingerprint, documentFingerprint)
+    restore = { saved ->
+        val (offset, line) = saved[0].map { it.toInt() }
+        val (blockFingerprint, documentFingerprint) = saved[1].map { it.toInt() }
+        val (blockFraction, documentFraction) = saved[2].map { it.toFloat() }
+        val (ordinal, count) = saved[3].map { it.toInt() }
+        ReadingPosition(offset, line, blockFraction, documentFraction, blockFingerprint, documentFingerprint,
+            ordinal, count)
     },
 )
 

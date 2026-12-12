@@ -20,14 +20,18 @@ data class StoredPosition(
     val documentFraction: Float,
     val blockFingerprint: Int,
     val documentFingerprint: Int,
+    val duplicateOrdinal: Int,
+    val duplicateCount: Int,
 ) {
     fun toPosition() = ReadingPosition(
         sourceOffset, sourceLine, blockFraction, documentFraction, blockFingerprint, documentFingerprint,
+        duplicateOrdinal, duplicateCount,
     )
 }
 
 fun ReadingPosition.stored() = StoredPosition(
     sourceOffset, sourceLine, blockFraction, documentFraction, blockFingerprint, documentFingerprint,
+    duplicateOrdinal, duplicateCount,
 )
 
 /** One back-stack visit; [ordinal] orders the stack (0 = root). An empty table means the document was closed. */
@@ -64,7 +68,8 @@ interface ReadingStateDao {
     @Query(
         "UPDATE navigation_visits SET position_sourceOffset = :sourceOffset, position_sourceLine = :sourceLine, " +
             "position_blockFraction = :blockFraction, position_documentFraction = :documentFraction, " +
-            "position_blockFingerprint = :blockFingerprint, position_documentFingerprint = :documentFingerprint " +
+            "position_blockFingerprint = :blockFingerprint, position_documentFingerprint = :documentFingerprint, " +
+            "position_duplicateOrdinal = :duplicateOrdinal, position_duplicateCount = :duplicateCount " +
             "WHERE visitId = :visitId",
     )
     @Suppress("LongParameterList")
@@ -76,6 +81,8 @@ interface ReadingStateDao {
         documentFraction: Float,
         blockFingerprint: Int,
         documentFingerprint: Int,
+        duplicateOrdinal: Int,
+        duplicateCount: Int,
     )
 
     @Query("UPDATE navigation_visits SET fragmentPending = 0 WHERE visitId = :visitId")
@@ -116,7 +123,7 @@ class ReadingStateStore(
     fun checkpoint(visitId: String, identity: String, position: ReadingPosition) = database.runInTransaction {
         with(position) {
             dao.visitPosition(visitId, sourceOffset, sourceLine, blockFraction, documentFraction,
-                blockFingerprint, documentFingerprint)
+                blockFingerprint, documentFingerprint, duplicateOrdinal, duplicateCount)
         }
         dao.savePosition(DocumentPositionRecord(identity, position.stored(), clock()))
     }
@@ -137,13 +144,15 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
                 "`fragmentPending` INTEGER NOT NULL, `position_sourceOffset` INTEGER, " +
                 "`position_sourceLine` INTEGER, `position_blockFraction` REAL, " +
                 "`position_documentFraction` REAL, `position_blockFingerprint` INTEGER, " +
-                "`position_documentFingerprint` INTEGER, PRIMARY KEY(`visitId`))",
+                "`position_documentFingerprint` INTEGER, `position_duplicateOrdinal` INTEGER, " +
+                "`position_duplicateCount` INTEGER, PRIMARY KEY(`visitId`))",
         )
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `reading_positions` (`identity` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, " +
                 "`sourceOffset` INTEGER NOT NULL, `sourceLine` INTEGER NOT NULL, `blockFraction` REAL NOT NULL, " +
                 "`documentFraction` REAL NOT NULL, `blockFingerprint` INTEGER NOT NULL, " +
-                "`documentFingerprint` INTEGER NOT NULL, PRIMARY KEY(`identity`))",
+                "`documentFingerprint` INTEGER NOT NULL, `duplicateOrdinal` INTEGER NOT NULL, " +
+                "`duplicateCount` INTEGER NOT NULL, PRIMARY KEY(`identity`))",
         )
     }
 }

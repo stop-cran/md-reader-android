@@ -72,7 +72,7 @@ class SourcesViewModel internal constructor(
     private val mutableState = MutableStateFlow(SourcesState())
     val state = mutableState.asStateFlow()
     private var opening: Job? = null
-    private var restoring = false
+    private var pending = Pending.LOAD
 
     private var pendingPosition: Pair<String, ReadingPosition>? = null
     private var checkpoint: Job? = null
@@ -111,22 +111,35 @@ class SourcesViewModel internal constructor(
         flushPosition()
         val displayed = mutableState.value.session.current?.position
         val visit = Visit.opened(UUID.randomUUID().toString(), current.url, current.identity, fragment, displayed)
-        startOpening { token -> show(mutableState.value.session.push(visit), document, token) }
+        startOpening(Pending.ANCHOR) { token -> show(mutableState.value.session.push(visit), document, token) }
     }
 
-    /** Back: cancels a pending load, else restores the previous visit, else closes the document. */
+    /**
+     * Back: cancels a pending load or anchor push, else restores the previous visit, else closes the document.
+     * A pending close is not cancelled by a repeated Back, and Back on the home screen does nothing (a predictive
+     * gesture that started while a start-up restore was loading can still deliver it).
+     */
     fun back() {
-        if (mutableState.value.loading) {
-            opening?.cancel()
-            mutableState.value = mutableState.value.copy(loading = false)
-            // The cancelled navigation may already have written its stack; the displayed one is authoritative.
-            // A cancelled restore wrote nothing, so the persisted stack is kept for the next start.
-            if (!restoring) {
-                val displayed = mutableState.value.session
-                persist { readingState.saveSession(displayed) }
-            }
-            return
+        val active = opening?.isActive == true
+        when {
+            active && pending == Pending.CLOSE -> Unit
+            mutableState.value.loading || (active && pending == Pending.ANCHOR) -> cancelPending()
+            mutableState.value.document != null -> popVisit()
         }
+    }
+
+    private fun cancelPending() {
+        opening?.cancel()
+        mutableState.value = mutableState.value.copy(loading = false)
+        // The cancelled navigation may already have written its stack; the displayed one is authoritative.
+        // A cancelled restore wrote nothing, so the persisted stack is kept for the next start.
+        if (pending != Pending.RESTORE) {
+            val displayed = mutableState.value.session
+            persist { readingState.saveSession(displayed) }
+        }
+    }
+
+    private fun popVisit() {
         flushPosition()
         val session = mutableState.value.session.back()
         val target = session.current ?: return close()
@@ -146,7 +159,7 @@ class SourcesViewModel internal constructor(
     fun close() {
         flushPosition()
         val closed = mutableState.value.session.close()
-        startOpening {
+        startOpening(Pending.CLOSE) {
             withContext(writer) { readingState.saveSession(closed) }
             mutableState.value = mutableState.value.copy(document = null, session = closed, loading = false,
                 openingToken = null, initialFragment = null, initialPosition = null, missingSection = null)
@@ -215,7 +228,7 @@ class SourcesViewModel internal constructor(
 
     /** Restart rebuilds the persisted stack (not a new root); a closed session stays on the home screen. */
     private fun restore() {
-        startOpening(restore = true) { token ->
+        startOpening(Pending.RESTORE) { token ->
             val session = withContext(Dispatchers.IO) { readingState.session() }
             val visit = session.current
             if (visit == null) {
@@ -305,12 +318,20 @@ class SourcesViewModel internal constructor(
         }
     }
 
-    private fun startOpening(restore: Boolean = false, block: suspend (String) -> Unit) {
+    /**
+     * Starts the single cancellable navigation. Loads show progress and reset the previous operation's warnings;
+     * in-place navigations ([Pending.ANCHOR], [Pending.CLOSE]) keep the displayed document's state untouched.
+     */
+    private fun startOpening(kind: Pending = Pending.LOAD, block: suspend (String) -> Unit) {
         opening?.cancel()
-        restoring = restore
+        pending = kind
         val token = UUID.randomUUID().toString()
-        mutableState.value = mutableState.value.copy(loading = true, error = null,
-            permissionWarning = false)
+        if (kind == Pending.LOAD || kind == Pending.RESTORE) {
+            mutableState.value = mutableState.value.copy(loading = true, error = null, permissionWarning = false)
+        } else {
+            // A load this replaces was cancelled above; its progress indicator must not stay on.
+            mutableState.value = mutableState.value.copy(loading = false)
+        }
         opening = operate(openingOperation = true) { block(token) }
     }
 
@@ -351,6 +372,8 @@ class SourcesViewModel internal constructor(
             error = failure.message ?: failure.javaClass.simpleName,
         )
     }
+
+    private enum class Pending { LOAD, RESTORE, ANCHOR, CLOSE }
 
     private companion object {
         const val CHECKPOINT_MS = 400L
