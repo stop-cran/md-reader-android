@@ -59,7 +59,12 @@ behavioral change described as "wording" is not an exception.
 - PR number (or issue + branch for required pre-publication review), base `main`, **full head SHA** reviewed.
 - Path of the patch file (`git diff origin/main...HEAD`) in the checked-out reviewed head.
 - Issue number and its acceptance criteria.
-- Selected facets with reason; what the author validated and what was not tested (from the PR body, or the issue comment for pre-publication review).
+- Selected facets with reason.
+- Path of a verbatim snapshot of the PR body (or, before publication, the issue validation comment), saved next to the patch, and the SHA that body says its validation describes. If that SHA is missing or differs from the reviewed head, say so; profiles treat the affected claims as unverified, not as evidence. (#23, L-003)
+
+## Reviewer-session probes
+
+Profiles stay read-only. The reviewer session may test a plausible finding with a bounded probe before posting it: session scratch or a detached temporary worktree at the reviewed SHA outside the author's checkout, local SDK settings, a targeted test or isolated harness only, after checking free RAM and other sessions' Gradle/emulator activity. No emulator or full gate unless the coordinator grants it. Record input, command, result and what the probe cannot establish; remove only the reviewer's own scratch. Mark an untested finding "hypothesis, not run". (#23, L-007)
 
 ## Rules for every profile
 
@@ -78,4 +83,10 @@ Findings:
 Not checked: <what this profile could not verify, e.g. device behavior>
 ```
 
-The reviewer session posts the consolidated report (with `Reviewed: <sha>`) on the PR as stop-cran, or returns it for issue recording when pre-publication review is required. The author adjudicates each finding on the PR: fixed / deferred to issue #N / rejected with reason. If the head changes after review, the author requests a delta review of the new SHA.
+Severity is one scale, used unchanged in profile reports and the consolidated post: **blocker** — must be fixed before merge; **major** — fixed before merge unless the owner defers it to a tracked issue; **minor** — optional. An acceptance criterion whose check did not run is at least major unless the owner has deferred it to a tracked issue; say "not run", or "expected to fail" with the code evidence. (#23, L-004)
+
+The reviewer session posts the consolidated report (with `Reviewed: <sha>`) on the PR as stop-cran, or returns it for issue recording when pre-publication review is required. The author adjudicates each finding on the PR: fixed / deferred to issue #N / rejected with reason.
+
+## Delta review
+
+A review or approval covers one SHA. When the head changes after review, the author requests a delta review naming the prior review link and both SHAs. The reviewer inspects `git diff <prior>..<new>` plus any change in base, acceptance or the PR-body evidence, re-runs every routed profile the delta touches, and rechecks open findings. If continuity with the prior review cannot be established (for example a rebase that cannot be compared), request a full review. A docs-only delta that changes no behavior may get a confirmation note naming what was checked and the new `Reviewed:` SHA; this never replaces routed review or the substantive-guidance contract above. (#23, L-005)

@@ -51,6 +51,9 @@ the only evidence.
   does not mean applied; a deferred proposal is not rejected; an applied change
   needs an anchor where it can be confirmed. If approval came through a Desktop
   form, record that context honestly on the issue; never invent a GitHub approval.
+  Record a decision as a comment on the affected issue before DESIGN, a PR, a
+  lesson or a child cites it, and cite that comment; a coordinator relay is not
+  itself the record. (#23, L-016)
 - At the next edit/review of the affected guidance, find its earlier entries,
   including pending/deferred ones. Append a dated sub-bullet to each earlier
   entry's Later effect with the new use and recurrence/effect and an anchor, or
@@ -90,6 +93,8 @@ the only evidence.
     pressure; boot ownership is not a guarantee of emulator performance.
     Non-blocking helper nits in #16 were left unchanged.
   - 2026-12-12, #19 inspection: read-only; no helper or loading checks were run by #19. The #4 live verification above is that use; #19 adds no new evidence.
+  - 2026-12-12, #23 triage: the [#5 author reflection][ref-5-author] reports reuse of an authorized AVD after a fresh AVD timed out at a debugging prompt. That is not evidence of a losing-launch race or raw `unauthorized` handling; the latter remains unverified and is tracked in [#25][issue-25].
+  - 2026-12-12, #23 guidance edit (`pr-workflow` step 5): PR #18 and PR #24 reviewer sessions used step 5 with the stop-cran comment-only route; neither reported a loading or fetch failure beyond L-010. Desktop customization listings and scoped-body application (#15) remain unverified.
 
 ### L-002 Coordinator reflection and separate guidance track (2026-12-12)
 - Skill/file: `coordinator`, `pr-workflow`, maintenance instructions and review contract.
@@ -97,6 +102,398 @@ the only evidence.
 - Expected: preserve completed-task evidence before archival without making product PRs wait for guidance work.
 - Proposed: an on-demand coordinator skill, contextual read-only reflection, explicit triage/follow-up and independent substantive-guidance reviews.
 - Evidence: #19 scope/acceptance; owner publication-order and installed-skill dependency decision recorded in https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7647803681; original route at commit `846644bf01946a5bc2af6ff3ce085c7d6d3d473f`, `.github/skills/pr-workflow/SKILL.md`, section 7. Filled-prompt trial (not a live child response or run) against real #3 / PR #17 events: https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7647866083. Desktop tool names and parameters in the coordinator skill were checked against exposed schemas on 2026-12-12 by the #19 author and round-1 Review A; Review B checked names only; none were executed. The `base_branch` default and owner-only repository-trust decisions come from those tool contracts; "no machine-wide parallelism limit without evidence" is author inference, not an observed failure. These are inspection/requirements evidence, not an observed reflection run.
-- Owner decision: accepted — content of reviewed snapshot `b37cabcf6151f2ab094977348eab0434576d1b00` approved for publication by stop-cran in a Desktop form, recorded at https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648327393 (not a GitHub review; merge not authorized there). The later rebase onto #4 only renumbers the design entry and orders L-001 sub-bullets; it awaits owner confirmation. Scope/plan approval: https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648130078; 7647803681 records publication order and the package dependency.
-- Outcome: not applied (pending) until the reviewed/approved guidance PR merges; proposed files in this branch are not evidence of deployment.
+- Owner decision: accepted — stop-cran approved the plan in a [Desktop form](https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648130078) and approved reviewed snapshot `b37cabcf6151f2ab094977348eab0434576d1b00` [for publication](https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648327393). The rebase onto #4 renumbered the design entry, reordered L-001 sub-bullets, reworded #19's L-001 note to say it adds no new evidence, and updated this owner-decision record ([adjudication][pr22-rebase]). Stop-cran [confirmed the rebased head](https://github.com/stop-cran/md-reader-android/pull/22#issuecomment-7648473892) `a648bafffb48adece2ada788c32bc7df6fa02ef7` in a Desktop form and [authorized merge separately](https://github.com/stop-cran/md-reader-android/pull/22#issuecomment-7648494951). These were not GitHub reviews.
+- Outcome: applied — [PR #22][pr22] merged as `62231a69011185c6bb23ba880b18637ac0fa704d`. The stale pending status and incomplete rebase wording were corrected as record-only follow-up in [#23][ref-19].
 - Later effect (later_effect): unknown; no subsequent use of the new route yet.
+  - 2026-12-12, #23 triage: the `coordinator` skill appeared and loaded in the Desktop session at `47376343943dfafa75577022cab082d9ba44eadf`. The [#19 reflection][ref-19] and the [#5 issue back-link](https://github.com/stop-cran/md-reader-android/issues/5#issuecomment-7651138764) show the reflection and recording route in use. The end-to-end reflection-to-archive outcome and effect on delivery remain unknown; this session did not observe archival.
+  - 2026-12-12, #23 guidance edit (review contract, `pr-workflow` step 5): the substantive-guidance two-review route is being used for this batch's pre-publication review; its outcome will be recorded on #23. Effect on delivery still unknown.
+
+### L-003 Tie PR-body evidence to the reviewed SHA (2026-12-12)
+- Skill/file: `docs/review-agents.md`, Handoff.
+- Observed: PR #18's content-safety profile lacked the validation and not-tested sections (R1). PR #24 passed the complete body to all profiles; it helped expose unsupported claims, but the reviewer reports the body was stale between pushes.
+- Expected: every profile can distinguish evidence for the reviewed head from older or unverified claims.
+- Proposed: require a verbatim PR body snapshot (issue validation comment before publication) alongside the patch. State the SHA the author says the evidence describes; mark unknown or mismatched evidence as such and identify which claims need reconfirmation. Have `pr-workflow` link to this handoff contract.
+- Evidence: [#23 body, R1][batch]; [PR #24 initial review][pr24-initial] and [reviewer reflection][ref-24-review].
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Handoff and `pr-workflow` step 5.3 on the #23 branch.
+- Later effect (later_effect): unknown; no revised handoff has been used.
+
+### L-004 Use one severity mapping and classify unrun acceptance (2026-12-12)
+- Skill/file: `docs/review-agents.md`, Report contract.
+- Observed: two reviewer sessions mapped profile severities by hand; the first reported unrun acceptance separately without a classification rule (R2).
+- Expected: consistent severity in the consolidated report and explicit disposition of each unverified acceptance item.
+- Proposed: map profile `blocker`/`major`/`minor` to posted `blocking`/`should-fix`/`nit` in the report contract only. An unrun acceptance check is blocking unless the owner explicitly defers it to a tracked issue; distinguish not run from expected to fail, and give evidence for the latter.
+- Evidence: [PR #18 first review, Pending items][pr18-initial]; [PR #24 reviewer, proposal a][ref-24-review]. The [#20 deferral][issue-20-owner] was a case decision, not blanket approval of the rule.
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Report contract as one unchanged scale (no remapping) with the unrun-acceptance rule.
+- Later effect (later_effect): unknown; no review has used a revised contract.
+
+### L-005 Define a SHA-scoped delta review (2026-12-12)
+- Skill/file: `docs/review-agents.md`, Handoff and substantive review contract; `pr-workflow` links there.
+- Observed: the trigger exists but the procedure is unspecified (R3). PR #18's delta report cited `d552b33` while GitHub attached it to `43554ac`; the final note reviewed `70416f6`. PR #24 reported its prior and new SHA in each delta and disclosed a direct small-facet check.
+- Expected: compare exactly what changed after the last reviewed head; never silently carry a verdict to another SHA.
+- Proposed: record the prior review link and both SHAs; inspect the tree diff `prior..head` and any change in base or acceptance evidence. Reroute affected facets and unresolved findings; if continuity with the earlier review cannot be established, request a full review. A comment-only confirmation for a wording-only delta must name what was checked and the new SHA; it must not waive routed review or the two-review contract for substantive guidance.
+- Evidence: [#23 body, R3][batch]; [PR #18 first delta][pr18-delta] and [final delta][pr18-final]; [PR #24 final delta][pr24-final].
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Delta review, linked from `pr-workflow` step 5. A direct-facet exception is separate (L-006).
+- Later effect (later_effect): unknown; no use of a revised procedure.
+
+### L-006 Do not infer a direct-review exception from a narrow delta (2026-12-12)
+- Skill/file: `docs/review-agents.md`, Rules for every profile.
+- Observed: PR #24 round 4 reviewed the narrow UI facet directly and disclosed the departure; current routing does not specify an exception.
+- Expected: disclose who performed each check and do not claim profile execution if it did not occur.
+- Proposed: keep the current profile route by default. Revisit a disclosed direct-check exception for narrowly scoped product deltas only if a second case shows the need; do not extend it to substantive guidance.
+- Evidence: [PR #24 final delta][pr24-final]; [reviewer reflection, proposal g][ref-24-review].
+- Owner decision: pending — no owner decision on an exception; [#23][batch].
+- Outcome: not applied (deferred to #23) — one departure, no evidence that the default is obstructive.
+- Later effect (later_effect): unknown; no second use.
+
+### L-007 Let reviewer sessions test a bounded hypothesis (2026-12-12)
+- Skill/file: `pr-workflow`, step 5; review contract points to the recipe without changing profiles' read-only role.
+- Observed: a scratch CommonMark probe refuted a stack-overflow finding on PR #18 (R4). PR #24 reports a loopback/JVM harness (artifact), an AOSP glob comparison and a targeted Robolectric layout measurement after an out-of-sandbox attempt failed.
+- Expected: where feasible, falsify a plausible finding before posting it; mark an untested hypothesis and do not present it as a measured result.
+- Proposed: describe a reviewer-session-only probe: use session scratch or a detached temporary worktree at the reviewed SHA; use local SDK configuration, check RAM and other emulator activity before Gradle, and run only the targeted test or isolated harness. Record input, command, observed result and what it cannot establish; remove only the reviewer's scratch. No project changes, emulator or full gate by default.
+- Evidence: [PR #18 first review, Nits][pr18-initial]; [PR #24 reviewer, bounded probes and proposal e][ref-24-review].
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Reviewer-session probes, limited to steps supported by observed runs.
+- Later effect (later_effect): unknown; no later probe under the proposed guidance.
+
+### L-008 Explain comment-only review without changing identity (2026-12-12)
+- Skill/file: `pr-workflow`, step 5.4.
+- Observed: `--comment` worked for the stop-cran reviewer because the PR was also authored by stop-cran; the rationale was missing (R5).
+- Expected: distinguish an independent session's verdict in the comment body from a GitHub approval.
+- Proposed: a wording-only sentence beside `--comment`: put the verdict in the body because the shared GitHub author account cannot approve its own PR.
+- Evidence: [#23 body, R5][batch]; [PR #18 final delta][pr18-final].
+- Owner decision: pending — wording-only; included in this #23 batch for owner review; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `pr-workflow` step 5.4.
+- Later effect (later_effect): unknown; no wording change used yet.
+
+### L-009 Profile consolidation needs traceable inputs (2026-12-12)
+- Skill/file: `pr-workflow`, step 5.4.
+- Observed: PR #18's reviewer log explicitly showed one profile being read; whether any other report was missed is unverified (R6).
+- Expected: the consolidated report identifies every profile actually read and used.
+- Proposed: if a later consolidation loses traceability, carry each profile's Facet, Reviewed and Verdict header into the consolidated record; do not imply a report was read from its mere existence.
+- Evidence: [#23 body, R6][batch]; the [published review][pr18-initial] identifies the facets, not the log-read sequence.
+- Owner decision: pending — no owner decision on a report-format addition; [#23][batch].
+- Outcome: not applied (deferred to #23) — possible evidence gap, not a confirmed omission.
+- Later effect (later_effect): unknown; no verified consolidation omission.
+
+### L-010 Review checkout was blocked in Plan mode (2026-12-12)
+- Skill/file: `pr-workflow`, reviewer preparation.
+- Observed: checkout/fetch was reportedly blocked once in Plan mode; whether it generalizes to other sessions is unverified (R7).
+- Expected: begin a review only after the exact head can be checked out and verified.
+- Proposed: if reproducible, note where the reviewer exits Plan mode before checkout; do not prescribe a workaround for permission failures.
+- Evidence: [#23 body, R7][batch].
+- Owner decision: pending — no owner decision on a mode-specific step; [#23][batch].
+- Outcome: not applied (deferred to #23) — single runtime observation.
+- Later effect (later_effect): unknown; no matching-mode reproduction.
+
+### L-011 Check host memory before launching an emulator (2026-12-12)
+- Skill/file: `android-emulator`, Start; keep coordination in `coordinator`.
+- Observed: #4 records an aborted boot with 2.47 GiB free and Android service restarts under pressure (A1; session artifact). #5 reports intentionally holding the heavy gate while an emulator and Gradle were active.
+- Expected: distinguish low-memory conditions from AVD ownership or boot failures.
+- Proposed: add a manual preflight under Start to check available host RAM and active emulator/build owners; record the conditions and coordinate when constrained. Do not make the reported 2.5 GiB a default or add `-MinFreeMemoryGiB` without more evidenced runs.
+- Evidence: [#23 body, A1/A3][batch], L-001 live notes and [#5 author, E1][ref-5-author].
+- Owner decision: pending — no recorded owner choice on a preflight or a threshold; [#23][batch].
+- Outcome: not applied (pending) — shared resource contention recurred; only one boot failure is documented.
+- Later effect (later_effect): unknown; no proposed preflight used.
+
+### L-012 Measure scrolling without conflating host and reader costs (2026-12-12)
+- Skill/file: `android-emulator`, optional performance recipe.
+- Observed: #4 reports 53.45% jank over 174 frames, p50 48 ms; the build type of the cited capture and the effect of host pressure are not established (A2).
+- Expected: describe workload, build and host conditions before inferring reader performance.
+- Proposed: verify the recipe in #20 first: use a non-debuggable build, reset frame statistics, script the workload, record host RAM and concurrent emulators, and repeat the sample. Document only what ran.
+- Evidence: [#23 body, A2][batch]; [#4 validation clarification](https://github.com/stop-cran/md-reader-android/issues/4#issuecomment-7647497889); [#20 owner deferral][issue-20-owner].
+- Owner decision: deferred — stop-cran moved the unpressured acceptance check to [#20][issue-20-owner]; no standing recipe was approved.
+- Outcome: not applied (deferred to #20) — await comparable runs.
+- Later effect (later_effect): unknown; the cited sample is not an unpressured baseline.
+
+### L-013 Coordinate heavy jobs without a machine-wide limit (2026-12-12)
+- Skill/file: `coordinator`, Coordinate resources.
+- Observed: full gates and emulators overlapped across sessions on #4 (A3 and coordinator observation). On #5, local validation was targeted while CI ran the full gate. Pausing worked between turns, not for an already running Gradle command.
+- Expected: agree on the owner and timing of heavy work before launch, without imposing an unsupported limit.
+- Proposed: keep the coordination rule in the on-demand `coordinator` skill. Do not add a universal permission window or assume a pause interrupts an in-flight build.
+- Evidence: [#23 body, A3 and Process observations][batch]; [#5 author, E1][ref-5-author]; [PR #24 reviewer][ref-24-review].
+- Owner decision: accepted — stop-cran approved the coordinator workflow snapshot, including resource coordination; see L-002. No blanket resource limit was approved.
+- Outcome: applied — [PR #22][pr22] supplies the scoped coordination step; no duplicate always-loaded rule.
+- Later effect (later_effect): #5 reports successful sequencing, but the report does not establish that skill loading caused it or that any RAM threshold works.
+
+### L-014 Re-establish state on resume (2026-12-12)
+- Skill/file: `pr-workflow`, proposed Resume step.
+- Observed: #4 reports a stale plan and full-gate log while two tests and one lint finding still failed (A4). Why Desktop showed no changed files is unverified. PR #24 separately reports stale validation prose between pushes.
+- Expected: verify the current checkout and which revision each validation result describes; a stale plan or log is not current evidence.
+- Proposed: on resume inspect worktree status, head and the refreshed base, then reconcile remaining work against issue acceptance and verify stale or missing gates on the relevant revision. Do not require signed WIP commits as a substitute for checking state.
+- Evidence: [#23 body, A4][batch]; [PR #24 reviewer handoff observation][ref-24-review].
+- Owner decision: pending — no recorded owner decision on a Resume step; [#23][batch].
+- Outcome: not applied (pending) — stale-artifact failure recurred in a different phase; the exact Desktop cause is not established.
+- Later effect (later_effect): unknown; no Resume step used.
+
+### L-015 Separate selection and justification test limitations (2026-12-12)
+- Skill/file: `kotlin-compose.instructions.md`, testing notes.
+- Observed: #4's author reports a Robolectric Magnifier NPE on API 28+ and pinned the selection case to API 27; the reported justification measurement did not establish visual correctness (A5).
+- Expected: tests state what graphics configuration and API they actually cover; a measurement that cannot distinguish the behavior is not evidence.
+- Proposed: if the issue recurs, document Native graphics where required to measure hit boxes, the tested Magnifier limitation, and the need for visual evidence where justification cannot be measured.
+- Evidence: [#23 body, A5][batch]; `docs/DESIGN.md` D-004 in [PR #18][pr18].
+- Owner decision: pending — no owner decision on generalizing these limitations; [#23][batch].
+- Outcome: not applied (deferred to #23) — one graphics fixture and version combination.
+- Later effect (later_effect): unknown; no independent version-range check.
+
+### L-016 Record owner decisions before citing them (2026-12-12)
+- Skill/file: `docs/skill-lessons.md`, owner-decision policy; coordinator and PR workflow link to it.
+- Observed: a #4 post-approval change dropped a deferral to pending, then the final delta linked the owner decision after it was recorded on #20 (A6 and coordinator observation). #19 separately recorded Desktop approval and merge authority instead of treating either as a GitHub review.
+- Expected: the affected issue carries the actual decision, reason and context before a child cites it in DESIGN, PR or a lesson.
+- Proposed: clarify the affected-issue anchor and write-before-cite order in the existing owner-decision policy; point readers to it instead of restating it in each skill. Do not treat a relay as approval.
+- Evidence: [#20 owner decision][issue-20-owner], [PR #18 final delta][pr18-final], [#19 publication order][issue-19-order] and L-002.
+- Owner decision: pending — drafted for owner approval in this #23 batch; the cited decisions are individual cases, not approval of the policy; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in this file, Triage and follow-up (owner-decision bullet).
+- Later effect (later_effect): unknown; no use of a revised policy.
+
+### L-017 Do not move an approved head without a new request (2026-12-12)
+- Skill/file: `pr-workflow`, push and post-approval handling.
+- Observed: #4 pushed `43554ac` after approval; `70416f6` restored the deferral record with its issue link (A6). #19 separately confirmed its rebased head before authorizing merge.
+- Expected: approval covers a particular SHA, not later author pushes or a rebased head.
+- Proposed: record the approved SHA and, in coordinator-led work, say that the author pushes after approval only on explicit request. If that alters the head, record the new SHA and obtain the review/owner confirmation the applicable route requires.
+- Evidence: [#23 body, A6][batch]; [PR #18 final delta][pr18-final]; [PR #22 rebased-head confirmation](https://github.com/stop-cran/md-reader-android/pull/22#issuecomment-7648473892).
+- Owner decision: pending — drafted for owner approval in this #23 batch; prior SHA-specific approvals do not authorize the policy; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted in `pr-workflow` step 5 (post-approval pushes) and `docs/review-agents.md` Delta review (one SHA per review or approval).
+- Later effect (later_effect): unknown; no post-approval push under the proposed rule.
+
+### L-018 Validate at the decoded-input and publication boundaries (2026-12-12)
+- Skill/file: `kotlin-compose.instructions.md`, scoped Kotlin author guidance; `core.instructions.md`, `content-safety-review` and `offline-network-review` can link instead of copying.
+- Observed: #4 review found Markdown normalization, slug and public lookup edge cases (A7). #5's first review found checks on raw rather than decoded content, first-token-only sniffing, lenient identity decoding, post-cancellation error reporting, missed length validation and clearing state before success.
+- Expected: reject invalid inputs before identity or publication while preserving the last good state.
+- Proposed: add one author preflight for link, identity and source/store changes: decode then validate; use strict UTF-8 for byte-derived identity; compare bytes read with `Content-Length` where applicable; check cancellation before reporting errors; preserve state until successful commit. Exercise contract-relevant cases such as leading BOM/CRLF, nested containers, Markdown beyond the first token, and slug or lookup vectors (image alt, emoji-only, duplicates, Unicode, empty and encoded input) in focused tests rather than restating parser rules in profiles.
+- Evidence: [PR #18 first review][pr18-initial]; [#5 author, E3][ref-5-author] and [PR #24 first review][pr24-initial].
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted as one bullet in `kotlin-compose.instructions.md` (`**/*.kt`, so `:core` and `:app`); profiles unchanged. After two independent reviews of `4a704a7` found that unconditional strict decoding and state retention contradicted D-006 (raw escapes for ordinary web identities) and D-004 (standalone reader discards prior content), the bullet now keeps only the decode-then-validate and cancellation reminders and links D-004/D-006/D-007 for identity, length and replacement rules. Slug vectors stay with the GitHub refinement and content-safety profile.
+- Later effect (later_effect): unknown; no later author preflight use.
+
+### L-019 Key per-document state to document identity (2026-12-12)
+- Skill/file: `kotlin-compose.instructions.md`, Compose state guidance.
+- Observed: PR #18 found document-scoped state not consistently keyed to identity (A8).
+- Expected: scroll and selection should not leak across documents; preserve reading-state requirements.
+- Proposed: if the gap recurs, qualify the existing Compose state bullet with an identity key for remembered per-document state.
+- Evidence: [PR #18 first review, finding 3][pr18-initial]; [#23 body, A8][batch].
+- Owner decision: pending — no owner decision on a guidance addition; [#23][batch].
+- Outcome: not applied (deferred to #23) — single corrected product finding; deferral does not waive state isolation.
+- Later effect (later_effect): unknown; no second identity-key incident documented.
+
+### L-020 Qualify laziness and cost claims (2026-12-12)
+- Skill/file: `docs/DESIGN.md` conventions.
+- Observed: PR #18 called the rendering lazy without distinguishing per-block rendering from expensive work inside a large block (A9).
+- Expected: state performance claims at the measured granularity and list unmeasured costs.
+- Proposed: use the claim correction already evidenced in #4; consider a general DESIGN wording convention only if another overclaim appears.
+- Evidence: [PR #18 first review, finding 2][pr18-initial]; [#23 body, A9][batch]; [#21][issue-21] tracks large-block performance.
+- Owner decision: pending — no owner decision on a documentation convention; [#23][batch].
+- Outcome: not applied (deferred to #23) — single claim; the implementation follow-up stays in #21.
+- Later effect (later_effect): unknown; no separate performance-claim case.
+
+### L-021 Keep the Compose resource lint fix case-scoped (2026-12-12)
+- Skill/file: `kotlin-compose.instructions.md`.
+- Observed: #4 reports `LocalContextGetResourceValueCall` for `LocalContext.current` plus `getString` (A10).
+- Expected: use a resource accessor that satisfies the actual lint rule.
+- Proposed: keep `LocalResources` as the case-specific fix; add a scoped lint note only if the misunderstanding recurs.
+- Evidence: [#23 body, A10][batch]; underlying lint log not independently verified here.
+- Owner decision: pending — no owner decision on a lint note; [#23][batch].
+- Outcome: not applied (deferred to #23) — one lint case; existing resource guidance stays unchanged.
+- Later effect (later_effect): unknown; no repeat or validated cross-version behavior.
+
+### L-022 Refresh main before opening a PR (2026-12-12)
+- Skill/file: `pr-workflow`, Open the PR.
+- Observed: PR #22 opened against a stale base; the approved `b37cabc` was replaced by `a648baf` after replay onto the merged #4 change.
+- Expected: detect a moved base before publishing and do not substitute a different head for the reviewed one.
+- Proposed: immediately before `gh pr create`, fetch `origin main` and compare it with the reviewed base. If it moved, reconcile and record the new reviewed head under the issue's approval route; do not silently rebase or reuse a stale approval.
+- Evidence: [#19 author reflection, item 2][ref-19]; [PR #22 reconciliation][pr22-rebase].
+- Owner decision: pending — stop-cran confirmed the #19 replay, not a standing pre-publication step; [#23][batch].
+- Outcome: not applied (deferred to #23) — one evidenced stale-base opening; parallel work makes recurrence plausible but does not establish it.
+- Later effect (later_effect): unknown; no second opening observed.
+
+### L-023 Installed methodology dependency was not discoverable (2026-12-12)
+- Skill/file: `.github/instructions/ai-customization.instructions.md`.
+- Observed: #19's author reported the installed package was never observed. #23's Desktop available-skills list exposes `coordinator` and `pr-workflow`, but not `ai-knowledge/skill-methodology`. This establishes absence from the observed runtimes, not absence from every installation.
+- Expected: confirm the dependency is exposed before substantive authoring; lesson-only logging can proceed without it.
+- Proposed: ask stop-cran to make the package available or explicitly approve a change to the dependency rule. Do not substitute a source checkout or infer permission to bypass it.
+- Evidence: [#19 author reflection, item 3][ref-19]; [owner dependency decision][issue-19-order]; [#23 dependency status](https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7651165221).
+- Owner decision: modified — stop-cran kept the installed-package rule and asked for the package to be copied into the local skills folder ([relayed remediation](https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7651436963); Desktop chat via the coordinator, not a GitHub approval).
+- Outcome: applied (local install, outside the repo) — confirmed by the linked comment. The rule's skill name is corrected to `skill-methodology` from the `ai-knowledge` package in `ai-customization.instructions.md` on the #23 branch, pending owner approval.
+- Later effect (later_effect): 2026-12-12, #23 replacement session: `skill-methodology` appeared in the available skills and loaded by name; substantive authoring proceeded under it. Discovery in sessions started before the install was not retested.
+
+### L-024 Preserve pre-publication reviewers' own reports (2026-12-12)
+- Skill/file: `pr-workflow`, pre-publication review handoff.
+- Observed: #19's author reflection says the issue retained author summaries rather than the reviewers' complete reports.
+- Expected: findings, limitations and reviewed SHA remain attributable after session archival.
+- Proposed: if the loss recurs, prefer verbatim issue reports posted by each reviewer with verified stop-cran identity, then link them from adjudication; preserve read-only worktree behavior.
+- Evidence: [#19 reflection, item 4][ref-19]; [round-one issue record](https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648041964).
+- Owner decision: pending — #23's comment-only posting instruction is batch-specific, not a general route decision; [#23][batch].
+- Outcome: not applied (deferred to #23) — one historical summary-only case.
+- Later effect (later_effect): unknown; no later pre-publication report retained under a revised rule.
+
+### L-025 Carry issue-specific restrictions into kickoffs (2026-12-12)
+- Skill/file: `coordinator`, child kickoff.
+- Observed: #19's kickoff conflicted with its issue-specific publication order. The owner corrected the route directly in the author session and the issue records the supersession.
+- Expected: requirements that override a default survive the handoff without being silently reconciled by the child.
+- Proposed: quote controlling issue restrictions in kickoff when they override defaults. Keep the existing requirement to respect issue-specific publication restrictions rather than adding another branch of the workflow.
+- Evidence: [#19 author reflection, item 5][ref-19]; [superseding owner decision][issue-19-order].
+- Owner decision: pending — stop-cran settled the #19 publication order at the linked issue, not a general verbatim-quote requirement.
+- Outcome: not applied (deferred to #23) — `coordinator` already says to respect issue-specific publication restrictions ([PR #22][pr22]); the extra kickoff instruction has one case.
+- Later effect (later_effect): unknown; no second publication-order conflict reported.
+
+### L-026 Check for duplicate guidance before freezing a snapshot (2026-12-12)
+- Skill/file: `.github/instructions/ai-customization.instructions.md`, single-source rule.
+- Observed: two reviewers in the same #19 round found duplicate-rule problems (B-F1 and A-3). This corroborates one snapshot's defects, not two independent authoring uses.
+- Expected: the author names the canonical location and links to it instead of repeating rules.
+- Proposed: use a focused search across changed guidance for the affected term or invariant before freezing; add a mandatory procedure only if the existing single-source rule continues to be missed.
+- Evidence: [#19 author reflection, item 6][ref-19]; [round-one reviews and adjudication](https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7648041964).
+- Owner decision: pending — no owner decision on an additional check; [#23][batch].
+- Outcome: not applied (deferred to #23) — existing rule, one snapshot; do not turn compliance into duplicated guidance.
+- Later effect (later_effect): unknown; no later duplicate-rule incident recorded.
+
+### L-027 A regression assertion should distinguish the old behavior (2026-12-12)
+- Skill/file: `docs/review-agents.md`, validation evidence.
+- Observed: PR #24's reviewer found the G test passed without its guard. A compile failure against old code is not a behavioral failure, and cost-only claims need measurement rather than a contrived regression assertion.
+- Expected: reason about whether the assertion would fail on the earlier behavior, independently of renamed APIs or compile errors.
+- Proposed: if repeated, add a note to review evidence: identify the old observable failure and the assertion that distinguishes it; document the limit if the old test does not compile; measure performance claims separately.
+- Evidence: [PR #24 second delta, E and M][pr24-second-delta]; [reviewer reflection, False confidence and proposal b][ref-24-review].
+- Owner decision: pending — no owner decision on a common review rule; [#23][batch].
+- Outcome: not applied (deferred to #23) — one evidenced guard/test mismatch.
+- Later effect (later_effect): unknown; no other guard removed or verified here.
+
+### L-028 Test clipped visible bounds for layout budgets (2026-12-12)
+- Skill/file: `kotlin-compose.instructions.md`, Compose testing.
+- Observed: `assertIsDisplayed()` passed with only 2 dp of notice visible, and node existence passed with a 0 dp reader in a separate fixture. PR #24 author and reviewer corroborate the clipping issue; this is one product PR, not two deployments.
+- Expected: a layout-budget test distinguishes usable visible area from node presence.
+- Proposed: for visibility-critical reader surfaces and controls, assert clipped visible bounds against the acceptance budget. Combine relevant stress states (stored copy, refresh error, large font) in the fixture instead of using `assertIsDisplayed()` alone.
+- Evidence: [PR #24 first delta, item 9][pr24-first-delta] and [second delta, J][pr24-second-delta]; [reviewer reflection, proposal c][ref-24-review]; [#5 author, E7][ref-5-author].
+- Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
+- Outcome: not applied (pending owner approval) — drafted as one scoped bullet in `kotlin-compose.instructions.md`; no general ban on existence assertions.
+- Later effect (later_effect): unknown; no later layout-budget change has used the proposed rule.
+
+### L-029 Cover pre-31 manifest glob behavior with representative paths (2026-12-12)
+- Skill/file: manifest routing tests and `content-safety-review`.
+- Observed: PR #24's dot-free fixtures missed non-backtracking simple-glob behavior below API 31. Final tests added dotted, `.github` and uppercase cases on API 26 and 35. Reviewer and author report the same incident, not two independent runs exposing separate regressions.
+- Expected: test the platform matcher against dotted basenames, dot directories and uppercase/mixed-case extensions; distinguish broad GitHub candidates from the bounded generic legacy route.
+- Proposed: use API 26 and 35 `IntentFilter` tests for any revised policy in #26; after that use, link the maintained fixture guidance from the content-safety profile instead of reciting manifest behavior.
+- Evidence: [PR #24 first delta][pr24-first-delta] and [second delta, A][pr24-second-delta]; [#5 author, E6][ref-5-author]; [PR #24 reviewer, proposal d][ref-24-review]; [#26 scope][issue-26].
+- Owner decision: pending — #26 tracks product acceptance; no general guidance change is approved.
+- Outcome: not applied (deferred to #26) — one evidenced routing defect, partly fixed in #24. Finish and validate routing independently of this guidance batch.
+- Later effect (later_effect): unknown; the remaining API/fixture coverage is not established.
+
+### L-030 Make the limits of live UI evidence explicit (2026-12-12)
+- Skill/file: `pr-workflow`, validation evidence.
+- Observed: PR #24's reviewer accepted the PR body description; screenshots remained in the author's session and were unavailable as durable evidence.
+- Expected: distinguish a reported observation from evidence the reviewer could inspect.
+- Proposed: when a screenshot is material to acceptance, retain it durably on the PR or issue; if text is the only available evidence, say so and identify what was not independently checked.
+- Evidence: [PR #24 reviewer, Departures and proposal f][ref-24-review].
+- Owner decision: pending — no recorded owner decision on a general screenshot requirement; [#23][batch].
+- Outcome: not applied (deferred to #23) — one artifact-retention case; do not equate screenshots with device acceptance.
+- Later effect (later_effect): unknown; no later evidence-retention check.
+
+### L-031 A package-manager shadow is not API 30+ visibility evidence (2026-12-12)
+- Skill/file: `content-safety-review`, external-handler validation.
+- Observed: a PR #24 ShadowPackageManager check could not establish real package visibility or host-specific App Links selection.
+- Expected: state what the fake proves and require platform evidence for the API 30+ behavior.
+- Proposed: obtain separately installed-handler evidence under #26 and consider a profile note only after that check exists.
+- Evidence: [PR #24 reviewer, False confidence][ref-24-review]; [#26 acceptance][issue-26].
+- Owner decision: pending — no owner decision to generalize the profile note.
+- Outcome: not applied (deferred to #26) — scoped product validation first; no real-handler check was established by Robolectric.
+- Later effect (later_effect): unknown; API 30+ handler behavior is still unmeasured.
+
+### L-032 Keep Windows build workarounds case-scoped (2026-12-12)
+- Skill/file: `gradle-build.instructions.md`.
+- Observed: #5 reports quoting dotted `-P` properties in PowerShell, an AGP unit-test failure after relocating `layout.buildDirectory` to D:, and an ignored local `app\build` junction that worked.
+- Expected: distinguish observed local workarounds from portable repo build requirements.
+- Proposed: keep them as project notes; revisit a scoped troubleshooting note if a second independent run reproduces them. Do not prescribe junctions or a drive letter.
+- Evidence: [#5 author, E1][ref-5-author]; no second environment was tested here.
+- Owner decision: pending — no owner decision on a repository default; [#23][batch].
+- Outcome: not applied (deferred to #23) — environment-specific findings, not missing portable requirements.
+- Later effect (later_effect): unknown; no evidence of transfer to another checkout or host.
+
+### L-033 Record cross-item interfaces before parallel work (2026-12-12)
+- Skill/file: `coordinator`, Map the work; roadmap or dependent issues own the actual interface.
+- Observed: #4's reader had no opening-fragment input when #5 needed it. #5 reports an approved defaulted parameter and a later `openingToken`; neither original issue stated that interface.
+- Expected: discover and agree on shared seams before parallel implementation; do not silently change a sibling API.
+- Proposed: when parallel issues need a shared seam, place its required behavior and ownership in the roadmap or issue and link it from kickoffs. Consider a coordinator prompt only if the gap recurs.
+- Evidence: [#5 author, E2][ref-5-author]; [#4 clarification](https://github.com/stop-cran/md-reader-android/issues/4#issuecomment-7647497889) describes the then-current standalone interface.
+- Owner decision: pending — author reports a case-specific parameter approval, not a recorded standing rule; [#23][batch].
+- Outcome: not applied (deferred to #23) — one cross-item contract miss; product interfaces are out of scope.
+- Later effect (later_effect): unknown; no new parallel seam assessed.
+
+### L-034 Distinguish adb authorization from boot timeout (2026-12-12)
+- Skill/file: `android-emulator`, owned-emulator helper.
+- Observed: #5 reports a fresh Play Store AVD debugging prompt and a helper timeout; reuse of the authorized AVD worked. Raw `unauthorized` transport and the reason the old AVD trusts the host are unverified.
+- Expected: diagnose the observed transport state before labeling a device as failed to boot.
+- Proposed: investigate and fix the helper only in #25, with evidence of the actual unauthorized state.
+- Evidence: [#5 author, E4][ref-5-author]; [#25][issue-25].
+- Owner decision: deferred — the owner excluded implementation from #23; [batch scope note](https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7651165221). No detection behavior is approved here.
+- Outcome: not applied (deferred to #25) — separate helper issue, record only.
+- Later effect (later_effect): unknown; no raw-state reproduction in #23.
+
+### L-035 Plan an owner touchpoint for Chrome first-run consent (2026-12-12)
+- Skill/file: `android-emulator`, live Share and Inspect and drive.
+- Observed: #5 encountered Chrome first-run consent and stopped for the owner. The author suggested waking the display and dumping UI to `/data/local/tmp`; a synthetic SEND does not exercise the browser Share flow.
+- Expected: do not act on consent for the owner or substitute a different action for live acceptance.
+- Proposed: consider a short note in the live Share procedure to schedule an owner touchpoint when consent appears, name synthetic SEND as a separate diagnostic, and only change the UI dump recipe after a representative run.
+- Evidence: [#5 author, E5 and fresh-agent risks][ref-5-author].
+- Owner decision: pending — the existing owner-only boundary stands; no wider recipe was approved.
+- Outcome: not applied (deferred to #23) — one Chrome first-run case; no deferral of the consent boundary itself.
+- Later effect (later_effect): unknown; no later Chrome or UI dump run observed.
+
+### L-036 Verify the reflection template link before handoff (2026-12-12)
+- Skill/file: `coordinator`, Reflect after merge.
+- Observed: the #5 reflection kickoff named `docs/reflection-template.md`; the coordinator acknowledged the wrong path. The skill already links its adjacent `reflection-template.md`.
+- Expected: use the existing template link rather than reconstructing a path from memory.
+- Proposed: fix the next kickoff at the source by following the skill link; do not add a duplicate pointer elsewhere.
+- Evidence: [#5 author reflection, preamble and fresh-agent risks][ref-5-author].
+- Owner decision: pending — no standing rule change requested or approved; [#23][batch].
+- Outcome: not applied (deferred to #23) — a handoff error, not a defective skill link.
+- Later effect (later_effect): unknown; no later kickoff using the corrected path observed here.
+
+### L-037 Distinguish ambiguous edit anchors from Compose defects (2026-12-12)
+- Skill/file: author editing workflow for Compose.
+- Observed: #5's author listed ambiguous patch anchors in Compose lambdas as a fresh-agent risk; no specific misapplied patch is evidenced.
+- Expected: anchor an edit in the intended lambda and inspect the exact resulting diff.
+- Proposed: no Compose-specific authoring rule unless a concrete failure shows ordinary patch context is insufficient.
+- Evidence: [#5 author, fresh-agent risks][ref-5-author].
+- Owner decision: pending — no owner rejection or approval of new guidance; [#23][batch].
+- Outcome: not applied (rejected) — triage rejects adding a repo rule now; this is an unverified risk covered by ordinary editing practice, not an owner veto.
+- Later effect (later_effect): unknown; no evidenced patch-target failure.
+
+### L-038 Verify the edit after line-ending-sensitive replacement (2026-12-12)
+- Skill/file: author editing workflow.
+- Observed: #4 reports a PowerShell replacement with LF-only text silently did not match a CRLF file (A10).
+- Expected: verify a targeted edit actually changed the intended text.
+- Proposed: use the edit tool instead of LF-dependent string replacement; revisit a Windows troubleshooting note only after another evidenced occurrence.
+- Evidence: [#23 body, A10][batch]; underlying edit log not independently verified here.
+- Owner decision: pending — no owner decision on a repository note; [#23][batch].
+- Outcome: not applied (deferred to #23) — one tool-use mistake, not a repository convention.
+- Later effect (later_effect): unknown; no second mismatch observed.
+
+### L-039 Keep Robolectric journal-mode workarounds inside the fixture (2026-12-12)
+- Skill/file: Android on-disk Robolectric test fixtures; `kotlin-compose.instructions.md` if it recurs.
+- Observed: #5's author reports using TRUNCATE rather than WAL for on-disk test fixtures on Windows.
+- Expected: distinguish a test-environment workaround from a production persistence decision.
+- Proposed: keep it in the affected fixture unless a second on-disk test needs it; then document the validated scope without changing the app's default journal mode.
+- Evidence: [#5 author, E1][ref-5-author]; no second environment was tested here.
+- Owner decision: pending — no owner decision on a standing test rule; [#23][batch].
+- Outcome: not applied (deferred to #23) — one environment-specific fixture issue.
+- Later effect (later_effect): unknown; no independent reproduction.
+
+[batch]: https://github.com/stop-cran/md-reader-android/issues/23
+[ref-19]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7648523981
+[ref-24-review]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7650888040
+[ref-5-author]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7650891964
+[pr18]: https://github.com/stop-cran/md-reader-android/pull/18
+[pr18-initial]: https://github.com/stop-cran/md-reader-android/pull/18#pullrequestreview-6311828915
+[pr18-delta]: https://github.com/stop-cran/md-reader-android/pull/18#pullrequestreview-6311886787
+[pr18-final]: https://github.com/stop-cran/md-reader-android/pull/18#pullrequestreview-6311933328
+[pr22]: https://github.com/stop-cran/md-reader-android/pull/22
+[pr22-rebase]: https://github.com/stop-cran/md-reader-android/pull/22#issuecomment-7648463244
+[pr24-initial]: https://github.com/stop-cran/md-reader-android/pull/24#pullrequestreview-6312123507
+[pr24-first-delta]: https://github.com/stop-cran/md-reader-android/pull/24#pullrequestreview-6312375658
+[pr24-second-delta]: https://github.com/stop-cran/md-reader-android/pull/24#pullrequestreview-6312596799
+[pr24-final]: https://github.com/stop-cran/md-reader-android/pull/24#pullrequestreview-6312635079
+[issue-19-order]: https://github.com/stop-cran/md-reader-android/issues/19#issuecomment-7647803681
+[issue-20-owner]: https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
+[issue-21]: https://github.com/stop-cran/md-reader-android/issues/21
+[issue-25]: https://github.com/stop-cran/md-reader-android/issues/25
+[issue-26]: https://github.com/stop-cran/md-reader-android/issues/26
