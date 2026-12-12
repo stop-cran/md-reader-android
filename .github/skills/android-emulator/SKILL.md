@@ -183,12 +183,12 @@ $isId = { param($v) ($v -is [int] -or $v -is [long]) -and $v -gt 0 -and $v -le [
 if (-not ((& $isId $e.Pid) -and $e.PSObject.Properties.Name -contains 'ChildPid' -and
           ($null -eq $e.ChildPid -or (& $isId $e.ChildPid)) -and
           ($e.Port -is [int] -or $e.Port -is [long]) -and $e.Port -ge 5554 -and $e.Port -le 65534 -and
-          $e.Port % 2 -eq 0 -and $e.Serial -ceq "emulator-$($e.Port)")) {
+          $e.Port % 2 -eq 0 -and $e.Serial -is [string] -and $e.Serial -ceq "emulator-$($e.Port)")) {
     throw "Launch record $rec is invalid; cleanup is unknown." }
 $procs = @(Get-CimInstance Win32_Process -ErrorAction Stop |
     Where-Object { $_.ProcessId -in @($e.Pid, $e.ChildPid) -or ($_.ParentProcessId -eq $e.Pid -and $_.Name -like 'qemu-system-*') })
 $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -in $e.Port, ($e.Port + 1))
-$transport = Get-AdbTransportState $e.Serial   # throws if adb fails
+$transport = Get-AdbTransportState "emulator-$($e.Port)"   # throws if adb fails
 "processes: $($procs.Count); listeners: $($listeners.Count); transport: $transport"   # confirmed only for 0; 0; missing
 ```
 
