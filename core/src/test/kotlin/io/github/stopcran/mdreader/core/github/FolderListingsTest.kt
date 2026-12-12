@@ -54,7 +54,10 @@ class FolderListingsTest {
         assertEquals("https://github.com/stop-cran/md-reader-android/blob/feature%2Fx/docs/DESIGN.md",
             targets["DESIGN.md"])
         assertEquals(7, targets.size)
-        assertTrue(MarkdownParser().parse(markdown).headings.first().title == "docs")
+        assertTrue(markdown.startsWith("**docs**\n"))
+        val withReadme = FolderListings.markdown(docs, listing(fixture("md-reader-docs.json"), "docs"),
+            Readme.Shown("README.md", "# docs\n\n## Usage\n"))
+        assertEquals(listOf("docs", "usage"), MarkdownParser().parse(withReadme).headings.map { it.slug })
     }
 
     @Test
@@ -74,6 +77,7 @@ class FolderListingsTest {
             {"name":"..","path":"d/..","type":"dir"},
             {"name":"a","path":"other/a","type":"file"},
             {"name":"line\nbreak","path":"d/line\nbreak","type":"file"},
+            {"name":"exe\u202Edm.txt","path":"d/exe\u202Edm.txt","type":"file"},
             {"name":"","path":"d/","type":"file"},
             {"name":"dup.md","path":"d/dup.md","type":"file"},
             {"name":"dup.md","path":"d/dup.md","type":"file"},
@@ -86,15 +90,15 @@ class FolderListingsTest {
         val parsed = listing(body, "d")
         assertEquals(listOf("*bold* <b>`code`", "[x](javascript:alert(1))", "dup.md", "link", "sub"),
             parsed.entries.map { it.name })
-        assertEquals(8, parsed.omitted)
+        assertEquals(9, parsed.omitted)
         val markdown = FolderListings.markdown(GitHubLocation("o", "r", "main", "d"), parsed, null)
         val document = MarkdownParser().parse(markdown)
         val targets = links(markdown)
         assertTrue(targets.all { it.second.startsWith("https://github.com/o/r/") })
         assertTrue(targets.any { it.first == "[x](javascript:alert(1))" })
         assertTrue(targets.any { it.first == "*bold* <b>`code`/" })
-        assertTrue(document.blocks.none { it.content.styles.isNotEmpty() })
-        assertTrue(markdown.contains("8 entries"))
+        assertTrue(document.blocks.drop(1).none { it.content.styles.isNotEmpty() })
+        assertTrue(markdown.contains("9 entries"))
         assertTrue(markdown.contains("(symbolic link)") && markdown.contains("(submodule)"))
     }
 

@@ -66,7 +66,8 @@ pointer handler observing the Initial pass meet this boundary without a WebView.
 Links consume their down/up and long-press actions, but never pre-threshold
 drag moves; ordinary text remains available to native selection and parent
 scrolling. Selection uses long-press only, with quick double-tap selection
-disabled locally. Long-press links copy the original target with a snackbar,
+disabled locally. Long-press links copy the caller-supplied text for the target
+(by default the original target; the app copies the URL a tap opens, D-010) with a snackbar,
 and accessible per-link open/copy actions provide an alternative to touch.
 Native-graphics Robolectric tests are required for real glyph hit boxes;
 legacy graphics reported zero-width glyphs and are not gesture evidence. The
@@ -312,22 +313,35 @@ an unresolvable reason that is shown (never silently dropped).
   HTTPS. Credentials and other schemes (`javascript:`, `file:`, `content:`,
   `mailto:` …) are unresolvable. Web documents resolve relative links with
   RFC 3986 against their URL; local documents do not resolve relative links yet.
+- Long-press copies the URL a tap opens: the in-app or external URL, the
+  document's URL plus the fragment for a same-document link, or the raw target
+  when it is unresolvable.
 - Folder identity is `github-tree:<owner>/<repo>/<encoded ref>/<encoded path>`
   (empty path at the root; owner/repository lowercased, ref/path case kept),
   alongside #5's `github:` document identity. Like D-006, a folder needs exactly
   one ref/path split confirmed by the contents API (each split is one
   unauthenticated request that also returns the listing); a repository root
-  uses its default branch, and its root URL becomes an alias. When the only
+  uses its default branch, and its root URL becomes an alias. The root alias
+  keeps the default branch of its first opening, and refresh revalidates that
+  branch; a later default-branch change is not followed (branch tree URLs are
+  unaffected). A root URL that the
+  API does not know as a repository (an unlisted github.com page) opens
+  externally. When the only
   match is a file, it is opened externally instead (a one-shot request in
-  `SourcesState.externalLink`), with no navigation change. Ambiguous or missing
-  splits are errors.
-- The listing is generated Markdown: title, repository/ref/path line, `../`
+  `SourcesState.externalLink`, checked for cancellation so a replaced or
+  cancelled load never opens it), with no navigation change. Ambiguous or missing
+  splits are errors. A trailing-slash folder URL reopens its slash-less saved
+  copy offline, and opening a saved folder through a new alias publishes the
+  listing just fetched rather than requesting it again.
+- The listing is generated Markdown: a bold (non-heading) title, so the README
+  keeps GitHub's anchor slugs, repository/ref/path line, `../`
   for subfolders, folders first then files (case-insensitive name order), a
   notice for omitted entries, a notice when GitHub's 1,000-entry contents limit
   may have truncated it, then a rule and the first Markdown README
   (`README.md` preferred) fetched from raw GitHub, or a notice when it is not
   valid Markdown text, fails to download or would exceed 10 MiB. Entry names are
-  untrusted: empty, `.`/`..`, `/`-containing, control-character, duplicate or
+  untrusted: empty, `.`/`..`, `/`-containing, control- or format-character
+  (bidi, zero-width), duplicate or
   path-mismatched entries are omitted, and every ASCII punctuation character in
   displayed text is backslash-escaped. All listing links are absolute github.com
   URLs built from validated names; the listing has no images.
@@ -336,11 +350,16 @@ an unresolvable reason that is shown (never silently dropped).
   failed-refresh-keeps-copy rule (D-006/D-007) apply unchanged. `downloadUrl`
   is the raw directory base ending in `/`, so the README's relative resources
   resolve where it lives; refresh instead requests the contents API derived
-  from the identity, with `If-None-Match`.
-- HTTP 403/429 from the GitHub API report a request-limit message (60 per hour
-  unauthenticated) and keep saved copies. Each GitHub link that is not saved
-  costs API requests for its ref/path verification; reducing that is follow-up
-  work. (#8)
+  from the identity, with `If-None-Match`. A README that fails temporarily
+  (network or HTTP error) makes the listing incomplete: it is saved without
+  validators on first open, so the next refresh fetches it in full, and on
+  refresh it never replaces a complete saved copy (the refresh reports the
+  failure). Permanent README outcomes (not text, too large) are complete.
+- HTTP 429 from the GitHub API reports the request-limit message (60 per hour
+  unauthenticated); 403 reports a refusal that is usually that limit. Both keep
+  saved copies. Each GitHub link that is not saved
+  costs API requests for its ref/path verification, and a cancelled folder load
+  finishes its in-flight requests; reducing both is follow-up work (#43). (#8)
 
 ## Invariants
 

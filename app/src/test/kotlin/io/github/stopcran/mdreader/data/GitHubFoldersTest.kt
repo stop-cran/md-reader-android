@@ -4,6 +4,7 @@ import io.github.stopcran.mdreader.core.DocumentPolicy
 import io.github.stopcran.mdreader.core.github.FolderRequest
 import io.github.stopcran.mdreader.core.github.GitHubApi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,12 +73,13 @@ class GitHubFoldersTest {
 
     @Test
     fun `rate limits and malformed responses fail clearly`() {
-        listOf(GitHubApi.FORBIDDEN, GitHubApi.TOO_MANY_REQUESTS).forEach { status ->
+        mapOf(GitHubApi.FORBIDDEN to GitHubApi.FORBIDDEN_MESSAGE,
+            GitHubApi.TOO_MANY_REQUESTS to GitHubApi.RATE_LIMIT_MESSAGE).forEach { (status, message) ->
             routes = mapOf("$api/contents?ref=main" to result(status, ""))
             val failure = assertThrows(IllegalArgumentException::class.java) {
                 folders.load(FolderRequest("o", "r", listOf("main")))
             }
-            assertEquals(GitHubApi.RATE_LIMIT_MESSAGE, failure.message)
+            assertEquals(message, failure.message)
         }
         routes = mapOf("$api/contents?ref=main" to result(200, "[{\"name\":"))
         assertThrows(IllegalArgumentException::class.java) { folders.load(FolderRequest("o", "r", listOf("main"))) }
@@ -92,15 +94,30 @@ class GitHubFoldersTest {
             "https://raw.githubusercontent.com/o/r/main/docs/README.md" to
                 result(200, "# Guide\n\n[x](x.md)\n", type = "text/plain"))
         val contents = folders.load(FolderRequest("o", "r", listOf("main", "docs")))
-        assertTrue(folders.markdown(contents.location, contents.listing).endsWith("---\n\n# Guide\n\n[x](x.md)\n"))
+        val shown = folders.markdown(contents.location, contents.listing)
+        assertTrue(shown.complete)
+        assertTrue(shown.text.endsWith("---\n\n# Guide\n\n[x](x.md)\n"))
         routes = routes + ("https://raw.githubusercontent.com/o/r/main/docs/README.md" to
             result(200, "<!doctype html><html></html>", type = "text/html"))
-        assertTrue(folders.markdown(contents.location, contents.listing).contains("README\\.md is not shown"))
+        val html = folders.markdown(contents.location, contents.listing)
+        assertTrue(html.text.contains("README\\.md is not shown"))
+        assertTrue(html.complete)
         routes = routes + ("https://raw.githubusercontent.com/o/r/main/docs/README.md" to
             result(200, "x".repeat(DocumentPolicy.MAX_BYTES - 10), type = "text/plain"))
         val fitted = folders.markdown(contents.location, contents.listing)
-        assertTrue(fitted.contains("exceeds the size limit"))
-        assertTrue(fitted.length < 2000)
+        assertTrue(fitted.text.contains("exceeds the size limit"))
+        assertTrue(fitted.text.length < 2000)
+        assertTrue(fitted.complete)
+        routes = routes + ("https://raw.githubusercontent.com/o/r/main/docs/README.md" to result(503, ""))
+        val failed = folders.markdown(contents.location, contents.listing)
+        assertTrue(failed.text.contains("HTTP 503"))
+        assertFalse(failed.complete)
+    }
+
+    @Test
+    fun `a root URL that is not a repository opens externally`() {
+        val page = assertThrows(OpenExternally::class.java) { folders.load(FolderRequest("solutions", "ci-cd", null)) }
+        assertEquals("https://github.com/solutions/ci-cd", page.url)
     }
 
     private fun result(status: Int, text: String, etag: String? = null, type: String = "application/json") =

@@ -159,11 +159,28 @@ class GitHubLinksTest {
     }
 
     @Test
+    fun `long-press copies the URL a tap opens`() {
+        val doc = "github:o/r/main/docs%2Fguide.md"
+        assertEquals("https://github.com/o/r/blob/main/x.md",
+            LinkResolver.copyText(doc, "https://github.com/o/r/blob/main/docs/guide.md", "../x.md"))
+        assertEquals("https://github.com/o/r/blob/main/docs/guide.md#use%20it",
+            LinkResolver.copyText(doc, null, "#use it"))
+        assertEquals("https://github.com/o/r/blob/main/docs/a.png", LinkResolver.copyText(doc, null, "a.png"))
+        assertEquals("https://example.com/a.md#top",
+            LinkResolver.copyText("https://example.com/a.md", "https://example.com/a.md#old", "#top"))
+        assertEquals("../../../x.md", LinkResolver.copyText(doc, null, "../../../x.md"))
+        assertEquals("#local", LinkResolver.copyText("content://doc", "content://doc", "#local"))
+    }
+
+    @Test
     fun `API rate limits produce a clear message`() {
-        listOf(GitHubApi.FORBIDDEN, GitHubApi.TOO_MANY_REQUESTS).forEach { status ->
-            val failure = assertThrows(IllegalArgumentException::class.java) { GitHubApi.check(status) }
-            assertEquals(GitHubApi.RATE_LIMIT_MESSAGE, failure.message)
+        val limited = assertThrows(IllegalArgumentException::class.java) {
+            GitHubApi.check(GitHubApi.TOO_MANY_REQUESTS)
         }
+        assertEquals(GitHubApi.RATE_LIMIT_MESSAGE, limited.message)
+        val refused = assertThrows(IllegalArgumentException::class.java) { GitHubApi.check(GitHubApi.FORBIDDEN) }
+        assertEquals(GitHubApi.FORBIDDEN_MESSAGE, refused.message)
+        GitHubApi.checkLimit(GitHubApi.NOT_MODIFIED)
         assertThrows(IllegalArgumentException::class.java) { GitHubApi.check(500) }
         GitHubApi.check(GitHubApi.NOT_FOUND)
     }

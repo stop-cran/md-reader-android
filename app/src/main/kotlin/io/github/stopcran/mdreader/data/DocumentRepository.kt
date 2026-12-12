@@ -38,8 +38,11 @@ class DocumentRepository(
         }
     }
 
-    fun open(url: String): OpenDocument =
-        cached(url) ?: GitHubUrls.folderRequest(url)?.let { openFolder(url, it) } ?: openDocument(url)
+    fun open(url: String): OpenDocument {
+        val folder = GitHubUrls.folderRequest(url)
+        return cached(url) ?: folder?.let { cached(withoutTrailingSlash(url)) }
+            ?: folder?.let { openFolder(url, it) } ?: openDocument(url)
+    }
 
     private fun openDocument(url: String): OpenDocument {
         val resolved = DocumentSources.resolve(url, resolver)
@@ -118,14 +121,21 @@ class DocumentRepository(
         }
     }
 
-    /** GitHub folder (D-010): a generated listing published like a document, with the listing request's ETag. */
+    /**
+     * GitHub folder (D-010): a generated listing published like a document, with the listing request's ETag. A
+     * listing whose README failed temporarily is saved without validators, so the next refresh fetches it in full.
+     * Opening a saved folder through a new alias publishes the listing just fetched instead of a second request.
+     */
     private fun openFolder(url: String, request: FolderRequest): OpenDocument {
         val contents = folders.load(request)
-        val text = folders.markdown(contents.location, contents.listing)
+        val generated = folders.markdown(contents.location, contents.listing)
+        val text = generated.text
         val place = GitHubPlace(contents.location, folder = true)
         val aliases = buildList {
             val canonical = GitHubPlaces.internalUrl(place)
             add(canonical)
+            add(url)
+            add(withoutTrailingSlash(url))
             val repository = canonical.substringBefore("/tree/")
             val tail = request.refAndPath
             if (tail == null) {
@@ -137,20 +147,26 @@ class DocumentRepository(
         val source = DocumentSource(GitHubPlaces.identity(place), DocumentSources.alias(url),
             GitHubPlaces.rawFolderBase(contents.location), DocumentSources.fragment(url),
             FolderListings.title(contents.location), aliases)
-        val response = HttpResult(HttpURLConnection.HTTP_OK, text.toByteArray(), FOLDER_MIME, contents.etag,
-            contents.lastModified)
+        val response = HttpResult(HttpURLConnection.HTTP_OK, text.toByteArray(), FOLDER_MIME,
+            contents.etag.takeIf { generated.complete }, contents.lastModified.takeIf { generated.complete })
         return synchronized(this) {
             val dao = database.documents()
-            if (dao.document(source.identity) != null) {
-                dao.alias(SourceAlias(source.sourceUrl, source.identity))
-                requireNotNull(cached(url))
-            } else {
-                publish(source, response, clock(), text)
+            val existing = dao.document(source.identity)
+            when {
+                existing == null -> publish(source, response, clock(), text)
+                generated.complete -> publish(source.copy(sourceUrl = existing.sourceUrl), response, clock(), text)
+                else -> {
+                    dao.alias(SourceAlias(source.sourceUrl, source.identity))
+                    requireNotNull(cached(url))
+                }
             }
         }
     }
 
-    /** Revalidates the listing with its ETag; a 304 keeps the copy, failures keep it and report (D-007). */
+    /**
+     * Revalidates the listing with its ETag; a 304 keeps the copy, failures keep it and report (D-007). A listing
+     * whose README failed temporarily never replaces a complete saved copy; it only replaces an incomplete one.
+     */
     private fun refreshFolder(document: OpenDocument, place: GitHubPlace): OpenDocument {
         val old = synchronized(this) {
             requireNotNull(database.documents().document(document.source.identity)) { "Stored document is missing" }
@@ -160,14 +176,18 @@ class DocumentRepository(
             old.lastModified?.let { put("If-Modified-Since", it) }
         }
         val response = folders.fetch(place.location, headers)
-        require(response.status != GitHubApi.FORBIDDEN && response.status != GitHubApi.TOO_MANY_REQUESTS) {
-            GitHubApi.RATE_LIMIT_MESSAGE
-        }
+        GitHubApi.checkLimit(response.status)
+        var complete = true
         val text = if (response.status == HttpURLConnection.HTTP_OK) {
             try {
                 val parsed = FolderListings.parse(response.bytes.toString(Charsets.UTF_8), place.location.path)
                 require(parsed is ContentsResponse.Folder) { "GitHub folder is now a file" }
-                Result.success(folders.markdown(place.location, parsed.listing))
+                val generated = folders.markdown(place.location, parsed.listing)
+                complete = generated.complete
+                require(complete || old.etag == null && old.lastModified == null) {
+                    "README could not be downloaded; the saved copy is kept"
+                }
+                Result.success(generated.text)
             } catch (failure: IllegalArgumentException) {
                 Result.failure(failure)
             }
@@ -175,7 +195,8 @@ class DocumentRepository(
             null
         }
         val bytes = text?.getOrNull()?.toByteArray() ?: byteArrayOf()
-        val generated = response.copy(bytes = bytes, contentType = FOLDER_MIME)
+        val generated = response.copy(bytes = bytes, contentType = FOLDER_MIME,
+            etag = response.etag.takeIf { complete }, lastModified = response.lastModified.takeIf { complete })
         return applyRefresh(document, old, generated, text)
     }
 
@@ -225,6 +246,13 @@ class DocumentRepository(
 }
 
 private const val FOLDER_MIME = "text/markdown"
+
+/** `…/tree/main/docs/` and `…/docs` name the same GitHub folder; the fragment is kept. */
+private fun withoutTrailingSlash(url: String): String {
+    val base = url.substringBefore('#')
+    if ('?' in base) return url
+    return base.trimEnd('/') + url.substring(base.length)
+}
 
 private fun HttpResult.refreshText(): Result<String> = try {
     val text = DocumentPolicy.decode(bytes, contentType)

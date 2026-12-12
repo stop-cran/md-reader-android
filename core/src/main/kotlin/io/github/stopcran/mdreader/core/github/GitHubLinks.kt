@@ -102,6 +102,22 @@ object LinkResolver {
         }
     }
 
+    /**
+     * Text a long-press copies for [target] in the document [baseIdentity] opened as [documentUrl]: the URL a tap
+     * opens, the document's URL plus the fragment for a same-document link, else the raw target (D-010).
+     */
+    fun copyText(baseIdentity: String?, documentUrl: String?, target: String): String =
+        when (val link = resolve(baseIdentity, target)) {
+            is LinkTarget.Internal -> link.url
+            is LinkTarget.External -> link.url
+            is LinkTarget.Anchor -> baseIdentity?.let(GitHubPlaces::parse)
+                ?.let { GitHubPlaces.internalUrl(it, link.fragment) }
+                ?: documentUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    ?.let { it.substringBefore('#') + "#" + safeFragment(link.fragment) }
+                ?: target
+            is LinkTarget.Unresolvable -> target
+        }
+
     private fun absolute(url: String): LinkTarget = try {
         val uri = URI(url)
         when {

@@ -17,8 +17,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
 
-/** The requested GitHub path is a file, so it is opened by an external handler at [url] instead (D-010). */
-class OpenExternally(val url: String) : IllegalArgumentException("GitHub path is a file, not a folder")
+/** The GitHub URL is not a folder (a file, or a page that is not a repository), so it opens externally (D-010). */
+class OpenExternally(val url: String) : IllegalArgumentException("GitHub URL is not a folder")
 
 data class FolderContents(
     val location: GitHubLocation,
@@ -26,6 +26,9 @@ data class FolderContents(
     val etag: String?,
     val lastModified: String?,
 )
+
+/** Generated listing text; [complete] is false when its README failed temporarily and may appear later. */
+data class GeneratedListing(val text: String, val complete: Boolean)
 
 /**
  * Public GitHub folders through the unauthenticated contents API (D-010). Like documents (D-006), a slash ref needs
@@ -42,7 +45,7 @@ class GitHubFolders(private val http: HttpTransport) {
                 val path = tail.drop(length)
                 if (path.any { '/' in it }) null else tail.take(length).joinToString("/") to path.joinToString("/")
             }
-        } ?: listOf(defaultBranch(api) to "")
+        } ?: listOf(defaultBranch(api, folder) to "")
         val folders = mutableListOf<FolderContents>()
         val files = mutableListOf<GitHubLocation>()
         candidates.forEach { (ref, path) ->
@@ -69,38 +72,46 @@ class GitHubFolders(private val http: HttpTransport) {
 
     /**
      * Generated listing with the folder README below it. README failures are shown in the listing rather than
-     * failing it; the result stays within [DocumentPolicy.MAX_BYTES].
+     * failing it; the result stays within [DocumentPolicy.MAX_BYTES]. A temporary README failure (network or HTTP
+     * error) makes the listing incomplete, so it must not replace a complete saved copy (D-010).
      */
-    fun markdown(location: GitHubLocation, listing: FolderListing): String {
+    fun markdown(location: GitHubLocation, listing: FolderListing): GeneratedListing {
         val name = FolderListings.readmeName(listing)
         val readme = name?.let { readme(location, it) }
-        val text = FolderListings.markdown(location, listing, readme)
+        val text = FolderListings.markdown(location, listing, readme?.first)
         val fitted = if (text.toByteArray().size <= DocumentPolicy.MAX_BYTES || name == null) {
             text
         } else {
             FolderListings.markdown(location, listing, Readme.Unavailable(name, "it exceeds the size limit"))
         }
-        return DocumentPolicy.decode(fitted.toByteArray(), "text/markdown")
+        return GeneratedListing(DocumentPolicy.decode(fitted.toByteArray(), "text/markdown"),
+            complete = readme?.second != false)
     }
 
-    private fun readme(location: GitHubLocation, name: String): Readme = try {
+    /** The README and whether that outcome is final (shown, or permanently not showable). */
+    private fun readme(location: GitHubLocation, name: String): Pair<Readme, Boolean> = try {
         val response = http.get(GitHubPlaces.rawFileUrl(location, name), emptyMap())
         if (response.status == GitHubApi.OK) {
-            Readme.Shown(name, DocumentPolicy.decode(response.bytes, response.contentType))
+            Readme.Shown(name, DocumentPolicy.decode(response.bytes, response.contentType)) to true
         } else {
-            Readme.Unavailable(name, "download failed (HTTP ${response.status})")
+            Readme.Unavailable(name, "download failed (HTTP ${response.status})") to false
         }
     } catch (failure: IOException) {
-        Readme.Unavailable(name, failure.message ?: "download failed")
+        Readme.Unavailable(name, failure.message ?: "download failed") to false
     } catch (failure: CharacterCodingException) {
-        Readme.Unavailable(name, failure.message ?: "it is not UTF-8 text")
+        Readme.Unavailable(name, failure.message ?: "it is not UTF-8 text") to true
     } catch (failure: IllegalArgumentException) {
-        Readme.Unavailable(name, failure.message ?: "it is not Markdown text")
+        Readme.Unavailable(name, failure.message ?: "it is not Markdown text") to true
     }
 
-    private fun defaultBranch(api: String): String {
+    /** A root URL that is not a repository (an unlisted github.com page) is opened externally instead. */
+    private fun defaultBranch(api: String, folder: FolderRequest): String {
         val response = http.get(api, PublicGitHubResolver.API_HEADERS)
         GitHubApi.check(response.status)
+        if (response.status == GitHubApi.NOT_FOUND) {
+            throw OpenExternally("https://github.com/${DocumentSources.encode(folder.owner)}/" +
+                DocumentSources.encode(folder.repository))
+        }
         require(response.status == GitHubApi.OK) { "GitHub repository not found" }
         val branch = try {
             (Json.parseToJsonElement(response.bytes.toString(Charsets.UTF_8)) as? JsonObject)

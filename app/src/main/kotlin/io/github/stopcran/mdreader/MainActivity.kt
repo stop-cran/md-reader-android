@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     onTheme = readerSettings::theme,
                     onJustify = readerSettings::justify,
+                    linkText = sources::linkText,
                 )
             }
         }

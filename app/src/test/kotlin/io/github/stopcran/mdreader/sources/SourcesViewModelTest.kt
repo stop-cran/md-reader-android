@@ -519,6 +519,48 @@ class SourcesViewModelTest {
         assertNull(model.state.value.externalLink)
     }
 
+    @Test
+    fun `a cancelled GitHub file fallback opens nothing and keeps the newer opening loading`() {
+        val fileStarted = CountDownLatch(1)
+        val fileRelease = CountDownLatch(1)
+        val bStarted = CountDownLatch(1)
+        val bRelease = CountDownLatch(1)
+        val repository = repository(HttpTransport { url, _ ->
+            when {
+                url == "https://api.github.com/repos/o/r/contents/LICENSE?ref=main" -> {
+                    fileStarted.countDown()
+                    check(fileRelease.await(10, TimeUnit.SECONDS))
+                    HttpResult(200, """{"type":"file"}""".toByteArray(), "application/json", null, null)
+                }
+                url.startsWith("https://example.com/") -> {
+                    bStarted.countDown()
+                    check(bRelease.await(10, TimeUnit.SECONDS))
+                    result("# B")
+                }
+                else -> HttpResult(404, byteArrayOf(), null, null, null)
+            }
+        })
+        try {
+            val model = model(repository)
+            model.open("https://github.com/o/r/tree/main/LICENSE")
+            pumpUntil { fileStarted.count == 0L }
+            val fileJob = scope!!.children.single { !it.isCompleted }
+            model.open("https://example.com/b.md")
+            pumpUntil { bStarted.count == 0L }
+            fileRelease.countDown()
+            pumpUntil { fileJob.isCompleted }
+            assertNull(model.state.value.externalLink)
+            assertTrue(model.state.value.loading)
+            bRelease.countDown()
+            pumpUntil { model.state.value.document?.text == "# B" }
+            assertNull(model.state.value.externalLink)
+            assertFalse(model.state.value.loading)
+        } finally {
+            fileRelease.countDown()
+            bRelease.countDown()
+        }
+    }
+
     private fun repository(http: HttpTransport) = DocumentRepository(database, directory, http,
         GitHubRefResolver { _, _, _ -> error("Not a GitHub source") })
 

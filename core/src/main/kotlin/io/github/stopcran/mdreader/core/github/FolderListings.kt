@@ -31,8 +31,9 @@ sealed interface ContentsResponse {
 
 /**
  * Parses GitHub contents-API folder responses and renders them as generated Markdown (D-010). Names are untrusted:
- * entries whose name is empty, `.`/`..`, contains `/` or control characters, or whose path is not the requested
- * folder plus the name are omitted. All links are absolute github.com URLs built from validated names.
+ * entries whose name is empty, `.`/`..`, contains `/`, control or format (bidi, zero-width) characters, or whose path
+ * is not the requested folder plus the name are omitted. All links are absolute github.com URLs built from validated
+ * names.
  */
 object FolderListings {
     const val CONTENTS_API_LIMIT = 1000
@@ -72,7 +73,8 @@ object FolderListings {
             else -> null
         }
         val valid = name != null && type != null && name !in listOf("", ".", "..") && '/' !in name &&
-            name.none(Char::isISOControl) && entry.string("path") == prefix + name && seen.add(name)
+            name.none(Char::isISOControl) && name.none { Character.getType(it) == FORMAT } &&
+            entry.string("path") == prefix + name && seen.add(name)
         return if (valid) FolderEntry(requireNotNull(name), requireNotNull(type)) else null
     }
 
@@ -87,7 +89,8 @@ object FolderListings {
     fun markdown(folder: GitHubLocation, listing: FolderListing, readme: Readme?): String = buildString {
         val place = GitHubPlace(folder, folder = true)
         val repository = GitHubPlace(folder.copy(path = ""), folder = true)
-        appendLine("# ${escape(title(folder))}")
+        // Not a heading: README anchors must keep the slugs GitHub gives them, without a listing title before them.
+        appendLine("**${escape(title(folder))}**")
         appendLine()
         val name = escape("${folder.owner}/${folder.repository}")
         append("Folder in [$name](<${GitHubPlaces.internalUrl(repository)}>)")
@@ -152,6 +155,7 @@ object FolderListings {
     }
 
     private const val ASCII_LIMIT = 128
+    private const val FORMAT = Character.FORMAT.toInt()
 
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

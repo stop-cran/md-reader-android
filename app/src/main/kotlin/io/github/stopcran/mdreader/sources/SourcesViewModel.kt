@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 /**
@@ -218,6 +219,11 @@ class SourcesViewModel internal constructor(
     fun resolveLink(target: String): LinkTarget =
         LinkResolver.resolve(mutableState.value.document?.source?.identity, target)
 
+    /** What long-press copies for a link of the displayed document: the URL a tap would open (D-010). */
+    fun linkText(target: String): String = mutableState.value.document?.source.let { source ->
+        LinkResolver.copyText(source?.identity, source?.sourceUrl, target)
+    }
+
     fun externalLinkShown() {
         mutableState.value = mutableState.value.copy(externalLink = null)
     }
@@ -270,6 +276,8 @@ class SourcesViewModel internal constructor(
             val document = try {
                 withContext(Dispatchers.IO) { repository.open(url) }
             } catch (file: OpenExternally) {
+                // A cancelled load must not open an app or clear a newer opening's progress.
+                currentCoroutineContext().ensureActive()
                 mutableState.value = mutableState.value.copy(loading = false, externalLink = file.url)
                 return@startOpening
             }
