@@ -17,7 +17,10 @@ fun interface HttpTransport {
     fun get(url: String, headers: Map<String, String>): HttpResult
 }
 
-class UrlConnectionTransport : HttpTransport {
+class UrlConnectionTransport(
+    private val maximumBytes: Int = DocumentPolicy.MAX_BYTES,
+    private val accept: String = "text/markdown, text/plain, application/json",
+) : HttpTransport {
     override fun get(url: String, headers: Map<String, String>): HttpResult {
         var current = URI(url)
         repeat(MAX_REDIRECTS + 1) { attempt ->
@@ -29,7 +32,7 @@ class UrlConnectionTransport : HttpTransport {
                 connection.connectTimeout = TIMEOUT_MS
                 connection.readTimeout = TIMEOUT_MS
                 connection.instanceFollowRedirects = false
-                connection.setRequestProperty("Accept", "text/markdown, text/plain, application/json")
+                connection.setRequestProperty("Accept", accept)
                 connection.setRequestProperty("User-Agent", "MD-Reader")
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
@@ -42,11 +45,11 @@ class UrlConnectionTransport : HttpTransport {
                     require(current.scheme != "https" || next.scheme == "https") { "Insecure redirect" }
                     current = next
                 } else {
-                    require(connection.contentLengthLong <= DocumentPolicy.MAX_BYTES) {
+                    require(connection.contentLengthLong <= maximumBytes) {
                         "Document exceeds the size limit"
                     }
                     val bytes = if (status == HttpURLConnection.HTTP_OK) {
-                        connection.inputStream.use { DocumentPolicy.readBounded(it) }
+                        connection.inputStream.use { DocumentPolicy.readBounded(it, maximumBytes) }
                     } else {
                         byteArrayOf()
                     }
