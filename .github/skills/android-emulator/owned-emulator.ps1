@@ -13,6 +13,15 @@ function Get-RunningEmulators {
     })
 }
 
+function Get-AdbTransportState([string]$Serial) {
+    $devices = @(adb devices 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Cannot query adb transport for ${Serial}: $($devices -join ' ')" }
+    foreach ($line in $devices) {
+        if ("$line" -match "^$([regex]::Escape($Serial))\s+(\S+)(?:\s|$)") { return $Matches[1] }
+    }
+    'missing'
+}
+
 function Test-SameInstant($Actual, $Recorded) {
     # Records may round-trip through JSON, where PowerShell 7 turns ISO strings into DateTime.
     if ($null -eq $Actual -or $null -eq $Recorded) { return $false }
@@ -130,12 +139,30 @@ function Start-OwnedEmulator {
             if ((Get-Date) -gt $deadline) { & $fail 'ports not owned before timeout' }
             Start-Sleep 2
         }
-        do {
-            if ((Get-Date) -gt $deadline) { & $fail 'boot timeout' }
-            Start-Sleep 5
-        } until ((adb -s $emulator.Serial shell getprop sys.boot_completed 2>$null) -match '1')
+        $unauthorizedPolls = 0
+        while ($true) {
+            $state = Get-AdbTransportState $emulator.Serial
+            # A single reading can be transient while adbd starts; require consecutive polls.
+            if ($state -ceq 'unauthorized') { $unauthorizedPolls++ } else { $unauthorizedPolls = 0 }
+            if ($unauthorizedPolls -ge 3 -or ($unauthorizedPolls -gt 0 -and (Get-Date) -gt $deadline)) {
+                throw ("ADB transport unauthorized for $($emulator.Serial) (AVD $Avd); boot readiness is not proven. " +
+                    "Fresh secure Play Store userdata requires one-time owner approval of 'Allow USB debugging?' " +
+                    "after verifying the host key fingerprint. Prefer a known-authorized AVD that is not running. " +
+                    "Do not automate Allow, disable adb authentication, or replace keys. " +
+                    "This launch is being stopped using only its recorded processes; coordinate an owner-assisted setup before retrying.")
+            }
+            $boot = @('not queried (transport not ready)')
+            if ($state -ceq 'device') {
+                $boot = @(adb -s $emulator.Serial shell getprop sys.boot_completed 2>&1)
+                if ($LASTEXITCODE -eq 0 -and ($boot -join "`n").Trim() -ceq '1') { break }
+            }
+            if ((Get-Date) -gt $deadline) {
+                throw "Emulator $($emulator.Serial) (AVD $Avd) boot timeout after ${BootTimeoutSec}s; last adb transport: $state; boot probe: $($boot -join ' '). Boot readiness is not proven."
+            }
+            Start-Sleep $(if ($unauthorizedPolls -gt 0) { 2 } else { 5 })
+        }
         Register-OwnedEmulatorChild $emulator
-        if (-not (Test-OwnedEmulator $emulator)) { & $fail 'ownership check failed after boot' }
+        if (-not (Test-OwnedEmulator $emulator)) { throw "Emulator ownership check failed after boot for $($emulator.Serial); stopping only this session's recorded processes." }
         $ok = $true
         $emulator
     } catch {

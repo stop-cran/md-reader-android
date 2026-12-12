@@ -95,6 +95,7 @@ the only evidence.
   - 2026-12-12, #19 inspection: read-only; no helper or loading checks were run by #19. The #4 live verification above is that use; #19 adds no new evidence.
   - 2026-12-12, #23 triage: the [#5 author reflection][ref-5-author] reports reuse of an authorized AVD after a fresh AVD timed out at a debugging prompt. That is not evidence of a losing-launch race or raw `unauthorized` handling; the latter remains unverified and is tracked in [#25][issue-25].
   - 2026-12-12, #23 guidance edit (`pr-workflow` step 5): PR #18 and PR #24 reviewer sessions used step 5 with the stop-cran comment-only route; neither reported a loading or fetch failure beyond L-010. Desktop customization listings and scoped-body application (#15) remain unverified.
+  - 2026-12-12, #25: #5's fresh Play Store AVD was blocked on adb authorization, not a slow boot; see L-034 and L-040. The new checks use mocked adb/process operations only. No emulator was launched, so #16's remaining live verification and nits are unchanged.
 
 ### L-002 Coordinator reflection and separate guidance track (2026-12-12)
 - Skill/file: `coordinator`, `pr-workflow`, maintenance instructions and review contract.
@@ -427,6 +428,7 @@ the only evidence.
 - Owner decision: deferred — the owner excluded implementation from #23; [batch scope note](https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7651165221). No detection behavior is approved here.
 - Outcome: not applied (deferred to #25) — separate helper issue, record only.
 - Later effect (later_effect): unknown; no raw-state reproduction in #23.
+  - 2026-12-12, #25: helper change proposed in PR #29 and recorded as L-040; mock-only evidence, still no raw-state reproduction on a live emulator.
 
 ### L-035 Plan an owner touchpoint for Chrome first-run consent (2026-12-12)
 - Skill/file: `android-emulator`, live Share and Inspect and drive.
@@ -477,6 +479,16 @@ the only evidence.
 - Owner decision: pending — no owner decision on a standing test rule; [#23][batch].
 - Outcome: not applied (deferred to #23) — one environment-specific fixture issue.
 - Later effect (later_effect): unknown; no independent reproduction.
+
+### L-040 Unauthorized adb transport reported as boot timeout (2026-12-12)
+- Skill/file: `android-emulator/SKILL.md` and `owned-emulator.ps1`.
+- Observed: #25 records #5's fresh `MdReader5_API35` waiting at "Allow USB debugging?" with consistent host keys. The helper suppressed adb errors and reported a 600-second boot timeout; no acceptance step ran.
+- Expected: identify unauthorized transport separately and fail promptly without claiming boot success or bypassing authentication; retain recorded-process-only cleanup.
+- Proposed: classify the exact serial from adb inventory, reject `unauthorized` before boot probing, document owner-assisted authorization and known-authorized userdata, and add mock-only regression tests.
+- Evidence: https://github.com/stop-cran/md-reader-android/issues/25; `owned-emulator.Tests.ps1` exercises unauthorized, missing/offline, inventory failure, boot-probe failures and launch-record cleanup without an emulator.
+- Owner decision: pending for final substantive changes. #25's issue body records the owner's narrower decision (2026-12-12), relayed through the coordinator session rather than posted by stop-cran on GitHub, to reuse the already-authorized `MdReader_API35` for #5 instead of approving fresh userdata; do not infer final publication approval from that relay or the coordinator assignment.
+- Outcome: not applied (pending) — proposed in the #25 branch (`.github/skills/android-emulator/owned-emulator.ps1`, `SKILL.md` and `owned-emulator.Tests.ps1`); publication awaits independent reviews, owner approval and merge. No auth setting, key or AVD userdata changed.
+- Later effect (later_effect): unknown; mock regression evidence is not a subsequent real authorization/setup run or #16 live verification.
 
 [batch]: https://github.com/stop-cran/md-reader-android/issues/23
 [ref-19]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7648523981
