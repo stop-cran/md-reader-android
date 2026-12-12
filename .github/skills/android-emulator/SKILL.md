@@ -6,9 +6,10 @@ description: Use when running, inspecting or screenshotting MD Reader on an Andr
 # Android emulator and device workflow (Windows, PowerShell)
 
 Build debug with `.\gradlew.bat assembleDebug`; APK:
-`app\build\outputs\apk\debug\app-debug.apk`. `installDebug` is available only
-when the connected target is unambiguous; otherwise install with the explicit
-owned serial below. Release commands/signing: [release guide](../../../docs/RELEASE.md). (#3)
+`app\build\outputs\apk\debug\app-debug.apk`. Do not use `installDebug`: it can
+target an emulator another session owns. Install only with
+`adb -s $s install -r <apk>` after the ownership check below passes for `$s`.
+Release commands/signing: [release guide](../../../docs/RELEASE.md). (#3)
 
 This route is the default: deviate only within the ownership rules below, report why, and log what did not fit in `docs/skill-lessons.md`.
 
@@ -70,13 +71,17 @@ $s = $emu.Serial
 
 ## Install and launch
 
+Only after `Test-OwnedEmulator $emu` returns `True`:
+
 ```powershell
 adb -s $s install -r <apk>
 adb -s $s shell monkey -p io.github.stopcran.mdreader 1
 ```
 Use `monkey` without `-c`: with a category it fails to resolve the launcher intent.
 
-Open a URL or share into the app:
+Future step: these work only after the roadmap adds `VIEW`/`SEND` intent
+filters; the #3 manifest declares only `MAIN`/`LAUNCHER`, so they do not
+resolve yet. Open a URL or share into the app:
 ```powershell
 adb -s $s shell am start -a android.intent.action.VIEW -d "<url>" io.github.stopcran.mdreader
 adb -s $s shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<url>" io.github.stopcran.mdreader

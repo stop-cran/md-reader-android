@@ -74,7 +74,11 @@ checking their AAR metadata against compile SDK 36. Newer releases require
 SDK 37 (or its minor APIs), outside #3's required SDK. Room 2.8.5, KSP 2.3.15,
 coroutines 1.11.0, serialization 1.13.0 and Robolectric 4.18.1 are stable
 releases. Detekt 1.23.8 is the latest stable release; no preview analyzer or
-populated Kanji baseline is copied.
+populated Kanji baseline is copied. Its published compatibility matrix lists
+Kotlin 2.0.21, Gradle 8.12.1 and AGP 8.8.1, not this toolchain. The root
+`detekt` task runs syntax-only rules without type resolution; a passing gate
+proves only that check, not type-resolution rules (`detektMain`) or the newer
+Kotlin compiler.
 
 Compatibility sources:
 [AGP](https://developer.android.com/build/releases/agp-9-4-0-release-notes),

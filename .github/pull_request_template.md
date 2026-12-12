@@ -6,7 +6,7 @@ Closes #<!-- issue -->
 
 ## Validation evidence
 
-<!-- Commands run and their results, emulator screenshots/logs. Required: .\gradlew.bat detekt :core:test testDebugUnitTest assembleDebug lintDebug assembleRelease; .\gradlew.bat -PcoreOnly :core:check. State clearly if not run. -->
+<!-- Commands run and their results, emulator screenshots/logs. Required: the full gate and SDK-free core commands in .github/copilot-instructions.md ("Build and test"). State clearly if not run. -->
 
 ## Not tested on a real device
 

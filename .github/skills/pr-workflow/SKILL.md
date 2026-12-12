@@ -35,7 +35,7 @@ Steps run in PowerShell on Windows. `<N>` is the issue number, `<PR>` the PR num
 ## 4. Open the PR
 
 - `gh pr create -R stop-cran/md-reader-android --base main --title "<title>" --body-file <file>`; body follows `.github/pull_request_template.md` and contains `Closes #<N>`.
-- Validation evidence (#3): run `.\gradlew.bat detekt :core:test testDebugUnitTest assembleDebug lintDebug assembleRelease` and `.\gradlew.bat -PcoreOnly :core:check`; record each result, emulator evidence and real-device limitations. CI checks are **Build** and **Core (SDK-free)**.
+- Validation evidence (#3): run the full gate and SDK-free core commands from [Build and test](../../copilot-instructions.md#build-and-test); record each result, emulator evidence and real-device limitations.
 
 ## 5. Independent review (separate nested session)
 

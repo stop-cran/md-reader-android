@@ -38,11 +38,12 @@ CI runs the same full command in **Build** and the SDK-free check in
 **Core (SDK-free)**, with wrapper validation and SHA-pinned actions.
 Android lint errors and all Detekt findings fail; the Detekt baseline is empty.
 
-Build debug with `.\gradlew.bat assembleDebug`; install
-`app\build\outputs\apk\debug\app-debug.apk` with `adb -s <owned-serial> install -r`.
+Build debug with `.\gradlew.bat assembleDebug`. Install
+`app\build\outputs\apk\debug\app-debug.apk` only with
+`adb -s <owned-serial> install -r <apk>` after the skill's ownership check passes;
+do not use `installDebug`, which can target another session's emulator.
 Launch with `adb -s <owned-serial> shell monkey -p io.github.stopcran.mdreader 1`.
-`.\gradlew.bat installDebug` is also available, but use it only when the connected
-target is unambiguous. Emulator ownership and the verified D-drive AVD setup:
+Emulator ownership and the verified D-drive AVD setup:
 [android-emulator skill](.github/skills/android-emulator/SKILL.md).
 
 Release builds are shrunk and unsigned unless the owner supplies local signing

@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
+// Syntax-only Detekt (no type resolution); 1.23.8 is outside its published
+// Kotlin/Gradle/AGP matrix. See docs/RELEASE.md.
 detekt {
     buildUponDefaultConfig = true
     config.setFrom(files("config/detekt/detekt.yml"))

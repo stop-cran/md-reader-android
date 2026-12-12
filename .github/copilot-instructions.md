@@ -10,9 +10,11 @@ Pure Kotlin/JVM `:core` owns domain logic (`core/src/main/kotlin`); Android `:ap
 
 ## Build and test
 
-JDK 17 and Android SDK 36; use the wrapper. Full gate:
-`.\gradlew.bat detekt :core:test testDebugUnitTest assembleDebug lintDebug assembleRelease`.
-SDK-free core: `.\gradlew.bat -PcoreOnly :core:check`.
+JDK 17 and Android SDK 36; use the wrapper. Canonical validation commands
+(PR template, `pr-workflow` skill and CI link here or mirror these):
+- Full gate: `.\gradlew.bat detekt :core:test testDebugUnitTest assembleDebug lintDebug assembleRelease`
+- SDK-free core: `.\gradlew.bat -PcoreOnly :core:check`
+
 CI checks: **Build**, **Core (SDK-free)**. Install/emulator and release details:
 [README](../README.md), [release guide](../docs/RELEASE.md), `android-emulator` skill. (#3)
 
