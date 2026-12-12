@@ -89,7 +89,8 @@ private class ReaderSelectionToolbar(private val delegate: TextContextMenuProvid
 
     override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
         this.dataProvider = dataProvider
-        item = locate?.invoke(dataProvider)
+        // An unlocated selection (e.g. re-shown while its block is offscreen) keeps the item already recorded.
+        locate?.invoke(dataProvider)?.let { item = it }
         showing = true
         try {
             delegate.showTextContextMenu(dataProvider)
@@ -148,13 +149,10 @@ private fun selectedItem(
     info: LazyListLayoutInfo,
 ): Any? {
     val y = provider.contentBounds(viewport).top
-    return info.visibleItemsInfo.minByOrNull { item ->
+    val gap = info.mainAxisItemSpacing
+    return info.visibleItemsInfo.firstOrNull { item ->
         val start = item.offset + info.beforeContentPadding
-        when {
-            y < start -> start - y
-            y >= start + item.size -> y - start - item.size
-            else -> 0f
-        }
+        y >= start - gap && y < start + item.size + gap
     }?.key
 }
 
