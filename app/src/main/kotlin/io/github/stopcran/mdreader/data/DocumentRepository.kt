@@ -51,7 +51,7 @@ class DocumentRepository(
         val dao = database.documents()
         val record = dao.identity(alias)?.let { dao.document(it) }
         if (record != null) {
-            val document = read(record, DocumentSources.fragment(url))
+            val document = record.readStored(directory, DocumentSources.fragment(url))
             dao.save(record.copy(lastOpened = clock()))
             return document
         }
@@ -85,7 +85,7 @@ class DocumentRepository(
         val current = requireNotNull(dao.document(old.identity)) { "Stored document is missing" }
         val decision = StorePolicy.refresh(response.status, hasStoredCopy = true, validDocument = true)
         return if (current.fileName != old.fileName || current.fetchedAt != old.fetchedAt) {
-            read(current, document.source.fragment)
+            current.readStored(directory, document.source.fragment)
         } else if (decision == RefreshDecision.REVALIDATE) {
             val updated = current.copy(fetchedAt = clock(), etag = response.etag ?: current.etag,
                 lastModified = response.lastModified ?: current.lastModified)
@@ -142,9 +142,10 @@ class DocumentRepository(
         }
     }
 
-    private fun read(record: DocumentRecord, fragment: String?): OpenDocument {
-        val bytes = File(directory, record.fileName).inputStream().use { DocumentPolicy.readBounded(it) }
-        val source = DocumentSource(record.identity, record.sourceUrl, record.downloadUrl, fragment, record.title)
-        return OpenDocument(source, DocumentPolicy.decode(bytes), record.fetchedAt, true)
-    }
+}
+
+private fun DocumentRecord.readStored(directory: File, fragment: String?): OpenDocument {
+    val bytes = File(directory, fileName).inputStream().use { DocumentPolicy.readBounded(it) }
+    val source = DocumentSource(identity, sourceUrl, downloadUrl, fragment, title)
+    return OpenDocument(source, DocumentPolicy.decode(bytes), fetchedAt, true)
 }
