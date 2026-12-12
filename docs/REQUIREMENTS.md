@@ -13,7 +13,7 @@ Single source of the owner's requirements for later sessions. Copied verbatim fr
 - Navigate back to the previous file by back button or gesture.
 - Support GitHub relative links.
 - For text paragraphs make fill indentation - so text occupies the whole width, which is more convenient to read by human eye.
-- Full screen reading area - show only system UI bar at the top. I wonder to have app menu expandable by sliding it out of left edge (distiguished from left-slide back gesture, usual on many devices).
+- Full screen reading area - show only system UI bar at the top. *Owner-approved deviation ([#7 decision](https://github.com/stop-cran/md-reader-android/issues/7#issuecomment-7655679727)): in gesture-navigation mode the thin gesture indicator stays visible, because hiding it disables system edge-swipe Back; the navigation bar is hidden only in 3-button/2-button modes.* I wonder to have app menu expandable by sliding it out of left edge (distiguished from left-slide back gesture, usual on many devices).
 - MD table of contents in the app menu.
 - Dark or light or follow-the-system themes in the app menu. The latter is default.
 - List of recently opened URLs and files in the app menu.

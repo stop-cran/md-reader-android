@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,7 +24,7 @@ class ReaderSettingsTest {
         val first = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val model = ViewModelProvider(first, ViewModelProvider.AndroidViewModelFactory(application))
             .get(ReaderSettingsViewModel::class.java)
-        assertEquals(ReaderSettings(), model.settings.value)
+        await { model.settings.value == ReaderSettings() }
         model.theme(ReaderTheme.DARK)
         model.justify(false)
         await { model.settings.value == ReaderSettings(ReaderTheme.DARK, false) }
@@ -35,14 +38,15 @@ class ReaderSettingsTest {
     }
 
     @Test
-    fun `saved theme is available before the first frame`() {
+    fun `first published settings are the saved ones, never the defaults first`() {
         val application = RuntimeEnvironment.getApplication()
         application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE).edit()
             .clear().putString("theme", ReaderTheme.DARK.name).putBoolean("justify", false).commit()
         val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val model = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
             .get(ReaderSettingsViewModel::class.java)
-        assertEquals(ReaderSettings(ReaderTheme.DARK, false), model.settings.value)
+        val first = runBlocking { withTimeout(5_000) { model.settings.first { it != null } } }
+        assertEquals(ReaderSettings(ReaderTheme.DARK, false), first)
         owner.viewModelStore.clear()
     }
 
@@ -57,12 +61,21 @@ class ReaderSettingsTest {
         preferences.edit().clear().commit()
     }
 
-    private fun load(application: Application): ReaderSettings {
+    private fun load(application: Application): ReaderSettings? {
         val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
-        val settings = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
-            .get(ReaderSettingsViewModel::class.java).settings.value
+        val model = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
+            .get(ReaderSettingsViewModel::class.java)
+        val settings = runBlocking { withTimeout(5_000) { model.settings.first { it != null } } }
         owner.viewModelStore.clear()
         return settings
+    }
+
+    @Test
+    fun `only a tappable navigation bar on any side counts as button navigation`() {
+        assertEquals(false, usesButtonNavigation(left = 0, right = 0, bottom = 0))
+        assertEquals(true, usesButtonNavigation(left = 0, right = 0, bottom = 126))
+        assertEquals(true, usesButtonNavigation(left = 0, right = 126, bottom = 0))
+        assertEquals(true, usesButtonNavigation(left = 126, right = 0, bottom = 0))
     }
 
     private fun await(condition: () -> Boolean) {

@@ -226,11 +226,21 @@ document cannot report into a newer visit. New text for the same token
 
 **D-009 Reader chrome and system navigation** — Reading has no app toolbar or
 document header. The status bar remains visible with theme-appropriate icons;
-safe drawing insets protect text and controls. While a document is open, request
-navigation-bar hiding with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; on home,
-restore the navigation bar. Android controls whether/when the gesture indicator
-or 3-button bar is actually hidden, and can reveal either transiently with a
-system swipe. Do not promise permanent hiding or disable system navigation.
+safe drawing insets protect text and controls. Navigation-bar handling depends
+on the Android navigation mode (owner-approved deviation from "only the top bar",
+[#7 decision](https://github.com/stop-cran/md-reader-android/issues/7#issuecomment-7655679727)):
+- **Button navigation (3-button/2-button)**, detected by a non-zero tappable-element
+  inset ignoring visibility on any side: while a document is open, request
+  navigation-bar hiding with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; a system swipe
+  reveals the bar transiently, and Back works from the revealed bar.
+- **Gesture navigation** (no tappable inset): keep the thin gesture indicator
+  visible. Hiding it puts the window in immersive mode, where SystemUI disables
+  edge-swipe Back (`isBackGestureDisabled`) until bars are revealed; emulator
+  evidence in #7.
+
+On home, the navigation bar is always shown. The mode is re-read from insets, so
+switching mode while the app is open takes effect. Android controls whether/when
+a bar is actually hidden. Do not promise permanent hiding or disable system navigation.
 
 The only drawer-opening swipe region is a 48 dp-wide, 96 dp-tall handle centered
 on the left edge of the safe reading viewport. A rightward swipe that starts

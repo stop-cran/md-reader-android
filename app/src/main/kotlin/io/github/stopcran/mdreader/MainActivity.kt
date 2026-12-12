@@ -9,6 +9,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.tappableElementIgnoringVisibility
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -41,29 +46,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settings by readerSettings.settings.collectAsStateWithLifecycle()
+            val loaded by readerSettings.settings.collectAsStateWithLifecycle()
+            val settings = loaded ?: return@setContent
             val settingsError by readerSettings.error.collectAsStateWithLifecycle()
             val state by sources.state.collectAsStateWithLifecycle()
             LaunchedEffect(settingsError) {
                 settingsError?.let { sources.report(it); readerSettings.errorShown() }
             }
+            val density = LocalDensity.current
+            val direction = LocalLayoutDirection.current
+            val tappable = WindowInsets.tappableElementIgnoringVisibility
+            val buttons = usesButtonNavigation(tappable.getLeft(density, direction),
+                tappable.getRight(density, direction), tappable.getBottom(density))
             MdReaderTheme(settings.theme) {
                 val dark = when (settings.theme) {
                     ReaderTheme.SYSTEM -> isSystemInDarkTheme()
                     ReaderTheme.LIGHT -> false
                     ReaderTheme.DARK -> true
                 }
-                LaunchedEffect(state.document != null, dark) {
+                LaunchedEffect(state.document != null, dark, buttons) {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = !dark
                         isAppearanceLightNavigationBars = !dark
                         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                         show(WindowInsetsCompat.Type.statusBars())
-                        if (state.document != null) hide(WindowInsetsCompat.Type.navigationBars())
+                        // Hiding bars in gesture mode would disable system edge Back (immersive policy), D-009.
+                        if (state.document != null && buttons) hide(WindowInsetsCompat.Type.navigationBars())
                         else show(WindowInsetsCompat.Type.navigationBars())
                     }
                 }
@@ -127,6 +140,9 @@ class MainActivity : ComponentActivity() {
         })
     }
 }
+
+/** Button (3- or 2-button) navigation has a tappable bar; gesture navigation has none on any side. */
+internal fun usesButtonNavigation(left: Int, right: Int, bottom: Int) = left > 0 || right > 0 || bottom > 0
 
 @Composable
 internal fun MdReaderTheme(theme: ReaderTheme = ReaderTheme.SYSTEM, content: @Composable () -> Unit) {

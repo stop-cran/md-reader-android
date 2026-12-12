@@ -88,9 +88,11 @@ action opens it directly, without adding a permanent toolbar or header.
 The dated offline notice is in the menu; operation status stays above the
 source/history list while it scrolls.
 
-The status bar remains visible. The navigation bar is requested hidden while
-reading and restored on home; Android may reveal the gesture indicator or
-3-button bar transiently with a system swipe. Permanent hiding is not promised.
+The status bar remains visible. In 3-button/2-button navigation the navigation bar
+is requested hidden while reading and restored on home; a system swipe reveals it
+transiently. In gesture navigation the thin gesture indicator stays visible so
+system edge-swipe Back keeps working (owner decision on #7). Permanent hiding is
+not promised.
 The handle has an accessible **Open reader menu** action for TalkBack and other
 accessibility services. Physical-phone
 handle tuning is tracked in #10.
