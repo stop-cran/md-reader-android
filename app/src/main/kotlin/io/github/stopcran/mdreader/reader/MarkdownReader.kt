@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 
 /**
  * Standalone rendering boundary. [sourceIdentity] is opaque; callers own document loading and routing.
@@ -167,13 +168,17 @@ private sealed interface ParseState {
 }
 
 /** Scrolls so [target]'s block is first, offset by its fraction of the block's measured height. */
-private suspend fun LazyListState.scrollToBlock(target: BlockTarget) {
+internal suspend fun LazyListState.scrollToBlock(target: BlockTarget) {
     scrollToItem(target.blockIndex)
     if (target.blockFraction <= 0f) return
     val size = snapshotFlow { layoutInfo.visibleItemsInfo.firstOrNull { it.index == target.blockIndex }?.size }
         .filterNotNull().first()
-    scrollToItem(target.blockIndex, (target.blockFraction * size).toInt())
+    // Rounded up (minus float noise) so the restored offset never falls before the target fraction.
+    val offset = ceil(target.blockFraction * size - SCROLL_EPSILON).toInt().coerceIn(0, (size - 1).coerceAtLeast(0))
+    scrollToItem(target.blockIndex, offset)
 }
+
+private const val SCROLL_EPSILON = 0.01f
 
 private val PositionSaver = Saver<ReadingPosition?, List<List<Number>>>(
     save = { position ->

@@ -33,8 +33,8 @@ no Android SDK. Its check rejects Android dependencies and imports. `:app`
 contains source-loading UI and Compose/Room/intent tests on Robolectric
 (API 26, 27 and 35; API 36's Robolectric sandbox requires Java 21, unlike this JDK 17 build).
 The standalone reader supports justified paragraphs, selectable text, link
-callbacks/copying and CommonMark/GFM blocks. Reading state/navigation, reader
-chrome and real images remain subsequent roadmap items.
+callbacks/copying and CommonMark/GFM blocks. Reading state/navigation and reader
+chrome are implemented; real images remain a subsequent roadmap item.
 
 CI runs the same full command in **Build** and the SDK-free check in
 **Core (SDK-free)**, with wrapper validation and SHA-pinned actions.
@@ -75,14 +75,31 @@ remove recent-history entries, not saved documents. Documents are limited to
 
 Documents use the standalone Markdown reader. Absolute HTTP(S) links ending in
 `.md`/`.markdown` open another document; other web links open externally.
-While reading, **Sources** opens the URL/file controls, full operation details
-and recent history in a scrollable sheet. A compact, bounded header keeps the
-reader usable on short screens and with larger fonts.
-The dated notice wraps, and the attention notice opens full details; operation
-status stays above the source/history list while it scrolls.
+While reading, swipe right from the small left-edge handle (a centered 96 dp-tall
+region) to open the menu; taps, long-presses and vertical scrolls there still
+reach the text. The rest of the edge remains system Back.
+**Close menu**, Back or a scrim tap dismisses the drawer before page navigation.
+The menu provides contents, a source-position slider, editable source line and
+percentage, recent documents, URL/file actions, System/Light/Dark theme and
+justified/left paragraph alignment. Theme and alignment are saved; System and
+justified are defaults. **Sources** opens full operation details and recent
+history management in a scrollable sheet. A loading/error/permission attention
+action opens it directly, without adding a permanent toolbar or header.
+The dated offline notice is in the menu; operation status stays above the
+source/history list while it scrolls.
+
+The status bar remains visible. In 3-button/2-button navigation the navigation bar
+is requested hidden while reading and restored on home; a system swipe reveals it
+transiently. In gesture navigation the thin gesture indicator stays visible so
+system edge-swipe Back keeps working ([owner decision on #7](https://github.com/stop-cran/md-reader-android/issues/7#issuecomment-7655975959)). Permanent hiding is
+not promised.
+The handle has an accessible **Open reader menu** action for TalkBack and other
+accessibility services. Physical-phone
+handle tuning is tracked in #10.
 Initial URL fragments open the matching heading, including when explicitly
-opening the same fragment again; refresh does not move the reader. Relative links and in-document
-navigation remain later roadmap items.
+opening the same fragment again; refresh retains the source anchor. In-document
+links push visits, Back restores each visit's position, and Back at the root
+closes the document durably. Relative links remain a later roadmap item.
 
 **Folder** requests optional persistent provider access for future relative
 links. If the provider declines permission, MD Reader reports it; an imported

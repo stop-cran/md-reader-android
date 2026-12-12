@@ -105,13 +105,13 @@ https://github.com/stop-cran/md-reader-android/issues/20#issuecomment-7648072062
 
 **D-007 Entry and refresh policy** — URL entry, text/plain Share, VIEW, document picker and optional folder picker converge on source loading off the main thread. Saved documents open first; online refresh uses ETag/Last-Modified. Only a valid, decoded-nonempty 200 replaces bytes; 304 retains bytes and advances freshness. HTTP requests use identity encoding and reject bodies shorter or longer than a declared Content-Length. Errors remain visible alongside a dated offline-copy notice. Streamed input is bounded to 10 MiB, decoded as strict UTF-8 with optional UTF-8 BOM, and rejects HTML MIME/pages (including pages after leading comments), malformed encoding and binary controls. A filename fallback never discards explicit provider MIME. HTTP is intentionally supported alongside HTTPS; redirects cannot downgrade HTTPS. Provider permission is persisted only when offered and otherwise produces an explicit warning while the imported copy remains offline-readable. Removing/clearing recents removes history, not stored bytes. Folder permissions are remembered now; relative navigation, listings, reading position and images remain later items. (#5)
 
-The source screen hosts `MarkdownReader` below a bounded compact header; source
-controls, full error details and recent history move to a scrollable Sources
+The source screen hosts `MarkdownReader` without a toolbar or header (#7, D-009);
+source controls, full error details and recent history remain in a scrollable Sources
 sheet while reading, so they cannot exhaust a short or large-font viewport.
-Operation status is pinned above the scrollable source/history list; the
-reader's attention notice, a 48 dp touch target placed before the date, opens
-full details and stays fully visible. The dated offline notice wraps
-inside the bounded scrollable header rather than being ellipsized. The sheet
+Operation status is pinned above the scrollable source/history list. A 48 dp
+attention action overlays the reader only while loading or reporting an error/permission
+warning; it opens full details. The dated offline notice wraps in the drawer
+rather than being ellipsized. The sheet
 requires a loaded document and resets on a successful new opening, not refresh.
 It passes the stable document identity so refresh
 does not create a new reader identity. Absolute HTTP(S) `.md`/`.markdown` links
@@ -224,6 +224,71 @@ saved position with the top; callbacks are captured per token, so a stale
 document cannot report into a newer visit. New text for the same token
 (refresh) re-resolves the last position against the new text. (#6)
 
+**D-009 Reader chrome and system navigation** — Reading has no app toolbar or
+document header. The status bar remains visible with theme-appropriate icons;
+safe drawing insets protect text and controls. Navigation-bar handling depends
+on the Android navigation mode (owner-approved deviation from "only the top bar",
+[#7 owner decision](https://github.com/stop-cran/md-reader-android/issues/7#issuecomment-7655975959)):
+- **Button navigation (3-button/2-button)**, detected by a non-zero tappable-element
+  inset ignoring visibility on any side: while a document is open, request
+  navigation-bar hiding with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; a system swipe
+  reveals the bar transiently, and Back works from the revealed bar.
+- **Gesture navigation** (no tappable inset): keep the thin gesture indicator
+  visible. Hiding it puts the window in immersive mode, where SystemUI disables
+  edge-swipe Back (`isBackGestureDisabled`) until bars are revealed; emulator
+  evidence in #7.
+
+On home, the navigation bar is always shown. The mode is re-read from insets, so
+switching mode while the app is open takes effect. Android controls whether/when
+a bar is actually hidden. Do not promise permanent hiding or disable system navigation.
+
+The only drawer-opening swipe region is a 48 dp-wide, 96 dp-tall handle centered
+on the left edge of the safe reading viewport. A rightward swipe that starts
+inside it, passes touch slop with horizontal dominance before the long-press
+timeout, opens the drawer; only that claimed swipe is consumed. The detector
+observes the Initial pass without consuming, so taps (including links),
+long-press/selection and vertical scrolls starting in the handle reach the
+reader. The visual marker is 4 by 48 dp. Only this bounded region requests system gesture
+exclusion, below Android's 200 dp vertical exclusion budget; the rest of both
+edges retains Back. The handle has no touch target; it exposes an accessibility
+click action named "Open reader menu"; the drawer provides a 48 dp minimum Close
+menu action. Material's drawer gestures are disabled while closed (no
+full-width opening swipe) and enabled while it is open or opening, so scrim taps
+and swipes dismiss. Back closes the drawer, including during its opening
+animation, before the source screen's existing navigation handler can pop/close
+a visit. The open drawer survives recreation; only a new opening token or
+document identity closes it. Physical-phone sizing/tuning remains #10.
+
+The scrollable drawer contains heading levels/TOC, slider, editable source line
+and percentage, System/Light/Dark theme, justified/left paragraph alignment,
+recents and URL/file actions. Drawer metadata is parsed off the main thread on
+first drawer use and cached per document text, so reopening does not re-parse;
+a text change cancels the pending parse coroutine. The parser itself is not
+interruptible: superseded parses run to completion on the background dispatcher
+(several may overlap after rapid refreshes) and their results are discarded.
+Parse failures are logged and shown. TOC jumps to the heading block
+directly (including empty slugs); go-to uses `ReadingPositions.atLine` or
+`atFraction`, displays `lineOf`/`fractionOf`, and reuses the reader's internal
+`scrollToBlock` helper with its measured intra-block fraction. `scrollToBlock`
+rounds the pixel offset up (less a 0.01 px float tolerance) and the drawer reads
+the offset with a 0.02 px lift, so a line jump inside a multi-line block reads
+back as the same line. No new reading
+state or navigation stack is introduced: the hoisted list reports checkpoints
+through #6's existing per-visit callbacks. TOC/go-to changes position within the
+current visit; recents and URL/file actions remain explicit new roots.
+Reject out-of-range/malformed line/percentage input visibly, without navigation.
+
+System theme and justified paragraphs are defaults. Settings use application
+preferences, read synchronously on the main thread when the settings owner is
+created (two small keys), so the first frame and its Back handlers use the saved
+theme with no loading gap; unknown or wrongly typed values fall back to
+defaults. Writes are ordered in the background and published only after a
+successful commit; write failure is logged and reported through source operation
+details. Both settings survive activity/process recreation. Theme follows the
+system only when System is selected. Source details and recents management
+remain in the existing Sources sheet; normal reading has no persistent source
+notice, while loading/error/permission attention stays discoverable. (#7)
+
 ## Invariants
 
 - `:core:check` rejects Android dependencies/imports and succeeds with SDK variables pointing at a nonexistent directory.
@@ -246,6 +311,5 @@ document cannot report into a newer visit. New text for the same token
 - Room migrations are explicit and the schema is exported; no destructive fallback.
 
 <!-- Filled by later items. Planned areas, from REQUIREMENTS.md agreed refinements: -->
-<!-- TODO(#7): edge drawer vs Back gesture region; theme; go-to mapping. -->
 <!-- TODO(#8): GitHub URL/link resolution and folder listings. -->
 <!-- TODO(#9): offline images. -->

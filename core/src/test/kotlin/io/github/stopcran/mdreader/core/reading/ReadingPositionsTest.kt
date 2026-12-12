@@ -196,4 +196,20 @@ class ReadingPositionsTest {
         assertNull(ReadingPositions.initialTarget(empty, "", "x", null))
         assertNull(ReadingPositions.atFraction(empty, 0.5f))
     }
+
+    @Test
+    fun `go-to line and percentage agree inside multiline blocks and clamp blank lines`() {
+        val multiline = parser.parse("# Title\r\n\r\nOne\r\nTwo\r\nThree\r\n\r\n\r\n## End")
+        val line = requireNotNull(ReadingPositions.atLine(multiline, 4))
+        assertEquals(4, ReadingPositions.lineOf(multiline, line))
+        val fraction = ReadingPositions.fractionOf(multiline, line.blockIndex, line.blockFraction)
+        val slider = requireNotNull(ReadingPositions.atFraction(multiline, fraction))
+        assertEquals(line.blockIndex, slider.blockIndex)
+        assertEquals(line.blockFraction, slider.blockFraction, 0.0001f)
+        assertEquals(5, ReadingPositions.lineOf(multiline, requireNotNull(ReadingPositions.atLine(multiline, 7))))
+        assertEquals(1, ReadingPositions.lineOf(multiline, requireNotNull(ReadingPositions.atLine(multiline, 0))))
+        assertEquals(8, ReadingPositions.lineOf(multiline, requireNotNull(ReadingPositions.atLine(multiline, 999))))
+        assertEquals(0, ReadingPositions.atFraction(multiline, 0f)?.blockIndex)
+        assertEquals(multiline.blocks.lastIndex, ReadingPositions.atFraction(multiline, 1f)?.blockIndex)
+    }
 }

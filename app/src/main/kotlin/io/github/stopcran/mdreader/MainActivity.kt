@@ -9,10 +9,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.tappableElementIgnoringVisibility
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
@@ -25,6 +34,7 @@ import java.net.URISyntaxException
 
 class MainActivity : ComponentActivity() {
     private val sources by lazy { ViewModelProvider(this)[SourcesViewModel::class.java] }
+    private val readerSettings by lazy { ViewModelProvider(this)[ReaderSettingsViewModel::class.java] }
     private val documentPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.let { sources.accept(Intent(it).setAction(Intent.ACTION_VIEW)) }
@@ -36,12 +46,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MdReaderTheme {
-                val state by sources.state.collectAsStateWithLifecycle()
+            val settings by readerSettings.settings.collectAsStateWithLifecycle()
+            val settingsError by readerSettings.error.collectAsStateWithLifecycle()
+            val state by sources.state.collectAsStateWithLifecycle()
+            LaunchedEffect(settingsError) {
+                settingsError?.let { sources.report(it); readerSettings.errorShown() }
+            }
+            val density = LocalDensity.current
+            val direction = LocalLayoutDirection.current
+            val tappable = WindowInsets.tappableElementIgnoringVisibility
+            val buttons = usesButtonNavigation(tappable.getLeft(density, direction),
+                tappable.getRight(density, direction), tappable.getBottom(density))
+            MdReaderTheme(settings.theme) {
+                val dark = when (settings.theme) {
+                    ReaderTheme.SYSTEM -> isSystemInDarkTheme()
+                    ReaderTheme.LIGHT -> false
+                    ReaderTheme.DARK -> true
+                }
+                LaunchedEffect(state.document != null, dark, buttons) {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        show(WindowInsetsCompat.Type.statusBars())
+                        // Hiding bars in gesture mode would disable system edge Back (immersive policy), D-009.
+                        if (state.document != null && buttons) hide(WindowInsetsCompat.Type.navigationBars())
+                        else show(WindowInsetsCompat.Type.navigationBars())
+                    }
+                }
                 SourcesScreen(
                     state, sources::open, ::pickDocument, ::pickFolder, ::openLink,
                     sources::removeRecent, sources::clearRecents,
@@ -49,6 +86,9 @@ class MainActivity : ComponentActivity() {
                     onPosition = sources::onPosition,
                     onInitialTarget = sources::onInitialTarget,
                     onNoticeShown = sources::noticeShown,
+                    settings = settings,
+                    onTheme = readerSettings::theme,
+                    onJustify = readerSettings::justify,
                 )
             }
         }
@@ -100,10 +140,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Button (3- or 2-button) navigation has a tappable bar; gesture navigation has none on any side. */
+internal fun usesButtonNavigation(left: Int, right: Int, bottom: Int) = left > 0 || right > 0 || bottom > 0
+
 @Composable
-internal fun MdReaderTheme(content: @Composable () -> Unit) {
+internal fun MdReaderTheme(theme: ReaderTheme = ReaderTheme.SYSTEM, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
+        colorScheme = if (theme == ReaderTheme.DARK || (theme == ReaderTheme.SYSTEM && isSystemInDarkTheme())) {
+            darkColorScheme()
+        } else lightColorScheme(),
         content = content,
     )
 }
