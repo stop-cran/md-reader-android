@@ -179,7 +179,9 @@ new navigation that replaces a pending one does the same before it starts, so a
 replaced push or close whose write already landed is overwritten. The displayed
 stack is re-persisted only once a stack was shown (or the restore found none):
 a cancelled or replaced start-up restore, including loads replacing each other
-before anything is shown, keeps the persisted stack. A pending root close, or a
+before anything is shown, keeps the persisted stack. (If such a load had already
+written its own new-root stack before it was itself replaced, that explicitly
+opened stack stays persisted.) A pending root close, or a
 pending return to an earlier visit of the same document, is not cancelled by a
 repeated Back, so pressing Back twice to leave stays closed. Back
 that reaches the home screen (a predictive gesture started while a start-up
