@@ -11,7 +11,10 @@ object DocumentPolicy {
     const val MAX_BYTES = 10 * 1024 * 1024
     private const val BUFFER_BYTES = 8192
     private const val FIRST_PRINTABLE = 32
+    private const val COMMENT_START_LENGTH = 4
+    private const val COMMENT_END_LENGTH = 3
     private val UTF8_BOM = listOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+    private val HTML_ROOT = Regex("""(?is)(<!doctype\s+html|<html\b|<head\b|<body\b)""")
 
     fun readBounded(input: InputStream, maximum: Int = MAX_BYTES): ByteArray {
         require(maximum > 0)
@@ -40,10 +43,22 @@ object DocumentPolicy {
         require(text.none { it == '\u0000' || (it.code < FIRST_PRINTABLE && it !in "\t\r\n") }) {
             "Document contains binary data"
         }
-        require(!Regex("""(?is)^\s*(<!doctype\s+html|<html\b|<head\b|<body\b)""").containsMatchIn(text)) {
+        require(!isHtmlPage(text)) {
             "Response is an HTML page, not Markdown"
         }
         return text
+    }
+
+    private fun isHtmlPage(text: String): Boolean {
+        var offset = 0
+        while (true) {
+            while (offset < text.length && text[offset].isWhitespace()) offset++
+            if (!text.startsWith("<!--", offset)) break
+            val end = text.indexOf("-->", offset + COMMENT_START_LENGTH)
+            if (end == -1) return false
+            offset = end + COMMENT_END_LENGTH
+        }
+        return HTML_ROOT.matchAt(text, offset) != null
     }
 }
 

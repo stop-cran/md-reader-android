@@ -159,8 +159,14 @@ class DocumentRepositoryTest {
     @Test
     fun `empty refresh and HTTP failures leave the saved document readable`() {
         val opened = repository.open("https://example.com/a.md")
-        response = HttpResult(200, byteArrayOf(), "text/plain", null, null)
-        assertThrows(IllegalArgumentException::class.java) { repository.refresh(opened) }
+        val original = database.documents().document(opened.source.identity)!!
+        listOf(byteArrayOf(), byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())).forEach { bytes ->
+            response = HttpResult(200, bytes, "text/plain", "bad-tag", null)
+            assertThrows(IllegalArgumentException::class.java) { repository.refresh(opened) }
+            assertEquals(original, database.documents().document(opened.source.identity))
+            assertEquals("# Saved", File(directory, original.fileName).readText())
+            assertEquals(listOf(original.fileName), directory.listFiles()!!.map { it.name })
+        }
         response = HttpResult(503, byteArrayOf(), null, null, null)
         assertThrows(IllegalArgumentException::class.java) { repository.refresh(opened) }
         assertEquals("# Saved", repository.open(opened.source.sourceUrl).text)

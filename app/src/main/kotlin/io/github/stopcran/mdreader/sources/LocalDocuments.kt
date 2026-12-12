@@ -18,8 +18,7 @@ class LocalDocuments(private val resolver: ContentResolver) {
         val warning = if (uri.scheme == "content") !persist(uri, flags) else false
         val bytes = requireNotNull(resolver.openInputStream(uri)) { "Provider cannot open this document" }
             .use { DocumentPolicy.readBounded(it) }
-        val checkedMime = mime?.takeIf { it in MARKDOWN_TYPES }
-        return LocalCopy(title, bytes, checkedMime, warning)
+        return LocalCopy(title, bytes, mime, warning)
     }
 
     fun persist(uri: Uri, flags: Int): Boolean {

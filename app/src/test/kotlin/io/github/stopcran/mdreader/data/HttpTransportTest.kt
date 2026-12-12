@@ -3,6 +3,10 @@ package io.github.stopcran.mdreader.data
 import com.sun.net.httpserver.HttpServer
 import io.github.stopcran.mdreader.core.DocumentPolicy
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -48,6 +52,25 @@ class HttpTransportTest {
             }
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun `premature EOF with a declared length is rejected before returning a document`() {
+        ServerSocket(0).use { server ->
+            val response = CompletableFuture.runAsync {
+                server.accept().use { socket ->
+                    val input = socket.getInputStream().bufferedReader()
+                    input.lineSequence().first { it.isEmpty() }
+                    socket.getOutputStream().write(
+                        "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n# short".toByteArray(),
+                    )
+                }
+            }
+            assertThrows(IOException::class.java) {
+                UrlConnectionTransport().get("http://127.0.0.1:${server.localPort}/doc.md", emptyMap())
+            }
+            response.get(10, TimeUnit.SECONDS)
         }
     }
 }

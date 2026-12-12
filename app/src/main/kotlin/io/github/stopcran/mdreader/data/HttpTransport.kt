@@ -3,6 +3,7 @@ package io.github.stopcran.mdreader.data
 import io.github.stopcran.mdreader.core.DocumentPolicy
 import java.net.HttpURLConnection
 import java.net.URI
+import java.io.IOException
 
 data class HttpResult(
     val status: Int,
@@ -30,6 +31,7 @@ class UrlConnectionTransport : HttpTransport {
                 connection.instanceFollowRedirects = false
                 connection.setRequestProperty("Accept", "text/markdown, text/plain, application/json")
                 connection.setRequestProperty("User-Agent", "MD-Reader")
+                connection.setRequestProperty("Accept-Encoding", "identity")
                 headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 val status = connection.responseCode
                 if (status in REDIRECTS) {
@@ -47,6 +49,10 @@ class UrlConnectionTransport : HttpTransport {
                         connection.inputStream.use { DocumentPolicy.readBounded(it) }
                     } else {
                         byteArrayOf()
+                    }
+                    val expected = connection.contentLengthLong
+                    if (status == HttpURLConnection.HTTP_OK && expected >= 0 && bytes.size.toLong() != expected) {
+                        throw IOException("Truncated response: expected $expected bytes, received ${bytes.size}")
                     }
                     return HttpResult(status, bytes, connection.contentType,
                         connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"))

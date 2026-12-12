@@ -17,7 +17,7 @@ object SourceIntents {
             val text = requireNotNull(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)) {
                 "Shared URL is missing"
             }.toString()
-            val urls = Regex("""https?://[^\s<>"]+""").findAll(text).map { it.value }.toList()
+            val urls = Regex("""https?://[^\s<>"]+""").findAll(text).take(2).map { it.value }.toList()
             require(urls.size == 1) { "Share exactly one HTTP(S) URL" }
             DocumentSources.alias(urls.single())
             SourceRequest.Web(urls.single())

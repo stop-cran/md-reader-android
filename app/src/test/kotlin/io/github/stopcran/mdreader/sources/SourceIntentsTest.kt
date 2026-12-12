@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.RuntimeEnvironment
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import android.content.pm.PackageManager
 import io.github.stopcran.mdreader.MainActivity
 
@@ -57,6 +58,7 @@ class SourceIntentsTest {
             Intent(Intent.ACTION_SEND).setType("text/plain"),
             Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("https://example.com/doc"), "text/markdown"),
             Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/readme.md")),
+            Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("https://example.com/readme.md"), "text/plain"),
             Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://provider/document/123"), "text/plain"),
             Intent(Intent.ACTION_VIEW, Uri.parse("file:///sdcard/readme.md")),
         )
@@ -64,6 +66,20 @@ class SourceIntentsTest {
         intents.forEach { intent ->
             val activities = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
             assertTrue(intent.toString(), activities.any { it.activityInfo.name == MainActivity::class.java.name })
+        }
+    }
+
+    @Test
+    fun `manifest does not capture non Markdown GitHub and plain text web views`() {
+        val manager = RuntimeEnvironment.getApplication().packageManager
+        listOf("https://github.com/o/r/issues/1", "https://github.com/o/r/tree/main",
+            "https://raw.githubusercontent.com/o/r/main/picture.png").forEach { url ->
+            listOf(null, "text/plain").forEach { mime ->
+                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), mime)
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                assertFalse(intent.toString(), manager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                    .any { it.activityInfo.name == MainActivity::class.java.name })
+            }
         }
     }
 }

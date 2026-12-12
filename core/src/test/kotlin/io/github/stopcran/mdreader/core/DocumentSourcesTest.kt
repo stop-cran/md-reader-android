@@ -95,4 +95,29 @@ class DocumentSourcesTest {
     fun `encoded repository separators are not reinterpreted as another repository`() {
         DocumentSources.resolve("https://github.com/o%2Fr/repo/blob/main/a.md", resolver)
     }
+
+    @Test
+    fun `malformed UTF8 paths are rejected rather than colliding with a replacement character`() {
+        listOf("%FF.md", "%FE.md", "%C0%AF.md", "%ED%A0%80.md").forEach { path ->
+            val url = "https://github.com/o/r/blob/main/$path"
+            assertThrows(IllegalArgumentException::class.java) { DocumentSources.alias(url) }
+            assertThrows(IllegalArgumentException::class.java) { DocumentSources.resolve(url, resolver) }
+        }
+        assertEquals("github:o/r/main/%EF%BF%BD.md", DocumentSources.resolve(
+            "https://github.com/o/r/blob/main/%EF%BF%BD.md", resolver,
+        ).identity)
+    }
+
+    @Test
+    fun `encoded path separators are rejected while real directories and encoded refs remain valid`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentSources.resolve("https://github.com/o/r/blob/main/a%2Fb.md", resolver)
+        }
+        assertEquals("github:o/r/main/a%2Fb.md", DocumentSources.resolve(
+            "https://github.com/o/r/blob/main/a/b.md", resolver,
+        ).identity)
+        assertEquals("github:o/r/feature%2Freader/a.md", DocumentSources.resolve(
+            "https://github.com/o/r/blob/feature%2Freader/a.md", resolver,
+        ).identity)
+    }
 }

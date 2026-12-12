@@ -75,6 +75,9 @@ remove recent-history entries, not saved documents. Documents are limited to
 
 Documents use the standalone Markdown reader. Absolute HTTP(S) links ending in
 `.md`/`.markdown` open another document; other web links open externally.
+While reading, **Sources** opens the URL/file controls, full operation details
+and recent history in a scrollable sheet. A compact, bounded header keeps the
+reader usable on short screens and with larger fonts.
 Initial URL fragments open the matching heading; relative links and in-document
 navigation remain later roadmap items.
 

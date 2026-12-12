@@ -37,4 +37,14 @@ class DocumentPolicyTest {
         assertEquals(RefreshDecision.REVALIDATE, StorePolicy.refresh(304, true, false))
         assertEquals(RefreshDecision.KEEP, StorePolicy.refresh(304, false, false))
     }
+
+    @Test
+    fun `leading comments do not disguise an HTML page or reject Markdown comments`() {
+        listOf("<!-- notice --><html>Error</html>", " \n<!-- one -->\n<!-- two --> <!DOCTYPE html>",
+            "<!-- notice --><BODY>error").forEach {
+            assertThrows(IllegalArgumentException::class.java) { DocumentPolicy.decode(it.toByteArray()) }
+        }
+        val markdown = "<!-- note -->\n# Markdown"
+        assertEquals(markdown, DocumentPolicy.decode(markdown.toByteArray()))
+    }
 }

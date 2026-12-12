@@ -3,7 +3,6 @@ package io.github.stopcran.mdreader
 import android.os.Bundle
 import android.content.Intent
 import android.content.ActivityNotFoundException
-import android.net.Uri
 import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -69,8 +68,7 @@ class MainActivity : ComponentActivity() {
             if (DocumentSources.isMarkdownLink(target)) {
                 sources.open(target)
             } else {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.trim()).normalizeScheme())
-                    .addCategory(Intent.CATEGORY_BROWSABLE))
+                startActivity(externalLinkIntent(this, target))
             }
         } catch (failure: ActivityNotFoundException) {
             sources.report(failure)

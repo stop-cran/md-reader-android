@@ -5,14 +5,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,10 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.stopcran.mdreader.R
 import io.github.stopcran.mdreader.reader.MarkdownReader
 import java.text.DateFormat
 import java.util.Date
+
+private const val SOURCE_SHEET_HEIGHT = 0.85f
 
 @Composable
 private fun SourceControls(
@@ -61,6 +69,7 @@ private fun SourceControls(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 internal fun SourcesScreen(
     state: SourcesState,
     onOpen: (String) -> Unit,
@@ -71,18 +80,17 @@ internal fun SourcesScreen(
     onClear: () -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf("") }
+    var showSources by rememberSaveable { mutableStateOf(false) }
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SourceControls(state, url, { url = it }, onOpen, onPick, onFolder)
-            state.document?.let { document ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(document.source.title, style = MaterialTheme.typography.titleLarge)
-                    if (document.stored) Text(stringResource(R.string.offline_copy,
-                        DateFormat.getDateTimeInstance().format(Date(document.fetchedAt))))
-                }
+            val document = state.document
+            if (document == null) {
+                SourceList(state, url, { url = it }, onOpen, onPick, onFolder, onRemove, onClear)
+            } else {
+                ReaderHeader(state) { showSources = true }
                 MarkdownReader(
                     markdown = document.text,
                     sourceIdentity = document.source.identity,
@@ -91,29 +99,75 @@ internal fun SourcesScreen(
                     initialFragment = document.source.fragment,
                 )
             }
+        }
+    }
+    if (showSources) {
+        ModalBottomSheet(onDismissRequest = { showSources = false }) {
+            SourceList(state, url, { url = it }, {
+                showSources = false
+                onOpen(it)
+            }, {
+                showSources = false
+                onPick()
+            }, onFolder, onRemove, onClear, Modifier.fillMaxHeight(SOURCE_SHEET_HEIGHT).padding(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ReaderHeader(state: SourcesState, onSources: () -> Unit) {
+    Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+        Row {
+            Text(state.document?.source?.title.orEmpty(), modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onSources) { Text(stringResource(R.string.sources)) }
+            if (state.loading) CircularProgressIndicator()
+        }
+        state.document?.takeIf { it.stored }?.let {
+            Text(stringResource(R.string.offline_copy,
+                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.fetchedAt))),
+                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (state.error != null || state.permissionWarning) {
+            Text(stringResource(R.string.source_attention), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun SourceList(
+    state: SourcesState,
+    url: String,
+    onUrlChange: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onPick: () -> Unit,
+    onFolder: () -> Unit,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SourceControls(state, url, onUrlChange, onOpen, onPick, onFolder) }
+        item {
             Row {
                 Text(stringResource(R.string.recent_documents), style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = onClear) { Text(stringResource(R.string.clear_history)) }
             }
-            LazyColumn(
-                modifier = if (state.document == null) Modifier.weight(1f) else Modifier.heightIn(max = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(state.recents, key = { it.identity }) { recent ->
-                    Row {
-                        TextButton(onClick = { onOpen(recent.sourceUrl) }, modifier = Modifier.weight(1f)) {
-                            Column {
-                                Text(recent.title)
-                                recent.lastOpened?.let {
-                                    Text(DateFormat.getDateTimeInstance().format(Date(it)),
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                        TextButton(onClick = { onRemove(recent.identity) }) {
-                            Text(stringResource(R.string.remove_recent))
+        }
+        items(state.recents, key = { it.identity }) { recent ->
+            Row {
+                TextButton(onClick = { onOpen(recent.sourceUrl) }, modifier = Modifier.weight(1f)) {
+                    Column {
+                        Text(recent.title)
+                        recent.lastOpened?.let {
+                            Text(DateFormat.getDateTimeInstance().format(Date(it)),
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                }
+                TextButton(onClick = { onRemove(recent.identity) }) {
+                    Text(stringResource(R.string.remove_recent))
                 }
             }
         }

@@ -93,7 +93,9 @@ class DocumentRepository(
             document.copy(fetchedAt = updated.fetchedAt, stored = false)
         } else {
             require(decision == RefreshDecision.REPLACE) { "Refresh failed (HTTP ${response.status})" }
-            require(response.bytes.isNotEmpty()) { "Empty refresh did not replace the offline copy" }
+            require(DocumentPolicy.decode(response.bytes, response.contentType).isNotEmpty()) {
+                "Empty refresh did not replace the offline copy"
+            }
             publish(document.source, response, current.lastOpened)
         }
     }

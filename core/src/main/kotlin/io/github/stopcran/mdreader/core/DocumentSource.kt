@@ -63,13 +63,14 @@ object DocumentSources {
         val tail = parts.drop(if (rawHost) 2 else BLOB_PREFIX)
         val location = resolver.resolve(parts[0], parts[1], tail)
         require(location.ref.isNotBlank() && location.path.isNotBlank()) { "Incomplete GitHub document" }
+        val pathParts = githubDocumentPath(tail, location)
         val owner = location.owner.lowercase()
         val repository = location.repository.lowercase()
         val identity = "github:$owner/$repository/${encode(location.ref)}/${encode(location.path)}"
+        val encodedPath = pathParts.joinToString("/") { encode(it) }
         val download = "https://raw.githubusercontent.com/${encode(owner)}/${encode(repository)}/" +
-            "${encode(location.ref)}/${location.path.split('/').joinToString("/") { encode(it) }}"
-        val tailPath = (location.ref.split('/') + location.path.split('/')).joinToString("/") { encode(it) }
-        val encodedPath = location.path.split('/').joinToString("/") { encode(it) }
+            "${encode(location.ref)}/$encodedPath"
+        val tailPath = (location.ref.split('/') + pathParts).joinToString("/") { encode(it) }
         val equivalent = mutableListOf(
             download,
             "https://github.com/${encode(owner)}/${encode(repository)}/blob/${encode(location.ref)}/$encodedPath",
@@ -130,6 +131,7 @@ object DocumentSources {
         require(uri.rawPath.orEmpty().split('/').none { it.equals("%2e%2e", true) }) {
             "Encoded parent path is not supported"
         }
+        require(decodePercentEncodedUtf8(uri.rawPath.orEmpty()) != null) { "Invalid UTF-8 in URL path" }
         return uri
     }
 
@@ -154,5 +156,16 @@ object DocumentSources {
     }
 
     private fun segments(uri: URI): List<String> = uri.rawPath.orEmpty().split('/')
-        .filter { it.isNotEmpty() }.map { URI("/$it").path.substring(1) }
+        .filter { it.isNotEmpty() }.map { requireNotNull(decodePercentEncodedUtf8(it)) }
+}
+
+private fun githubDocumentPath(tail: List<String>, location: GitHubLocation): List<String> {
+    val split = (1 until tail.size).singleOrNull { index ->
+        tail.take(index).joinToString("/") == location.ref &&
+            tail.drop(index).joinToString("/") == location.path
+    }
+    requireNotNull(split) { "GitHub resolution did not preserve URL segments" }
+    val path = tail.drop(split)
+    require(path.none { '/' in it }) { "Encoded separators in GitHub document paths are not supported" }
+    return path
 }

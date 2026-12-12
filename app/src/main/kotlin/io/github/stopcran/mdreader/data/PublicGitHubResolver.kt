@@ -14,6 +14,7 @@ class PublicGitHubResolver(private val http: HttpTransport) : GitHubRefResolver 
         val api = "https://api.github.com/repos/${DocumentSources.encode(owner)}/${DocumentSources.encode(repository)}"
         val matches = mutableListOf<GitHubLocation>()
         for (length in 1 until refAndPath.size) {
+            if (refAndPath.drop(length).any { '/' in it }) continue
             val ref = refAndPath.take(length).joinToString("/")
             val path = refAndPath.drop(length).joinToString("/")
             val commit = http.get("$api/commits/${DocumentSources.encode(ref)}", API_HEADERS)

@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.stopcran.mdreader.data.DocumentRecord
 import io.github.stopcran.mdreader.data.OpenDocument
+import io.github.stopcran.mdreader.data.DocumentRepository
 import io.github.stopcran.mdreader.MdReaderApplication
 import java.io.IOException
 import java.net.URISyntaxException
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 
 data class SourcesState(
     val document: OpenDocument? = null,
@@ -29,8 +31,16 @@ data class SourcesState(
     val folderGranted: Boolean = false,
 )
 
-class SourcesViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository get() = getApplication<MdReaderApplication>().documents
+class SourcesViewModel internal constructor(
+    application: Application,
+    private val repositoryProvider: () -> DocumentRepository,
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, {
+        require(application is MdReaderApplication) { "MD Reader application is required" }
+        application.documents
+    })
+
+    private val repository get() = repositoryProvider()
     private val local = LocalDocuments(application.contentResolver)
     private val mutableState = MutableStateFlow(SourcesState())
     val state = mutableState.asStateFlow()
@@ -109,28 +119,32 @@ class SourcesViewModel(application: Application) : AndroidViewModel(application)
 
     private fun startOpening(block: suspend () -> Unit) {
         opening?.cancel()
-        mutableState.value = mutableState.value.copy(document = null, loading = true, error = null,
+        mutableState.value = mutableState.value.copy(loading = true, error = null,
             permissionWarning = false)
-        opening = operate(block)
+        opening = operate(openingOperation = true, block = block)
     }
 
-    private fun operate(block: suspend () -> Unit): Job = viewModelScope.launch {
+    private fun operate(openingOperation: Boolean = false, block: suspend () -> Unit): Job = viewModelScope.launch {
+        fun reportActive(failure: Exception) {
+            ensureActive()
+            report(failure, endOpening = openingOperation)
+        }
         try {
             block()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: IOException) {
-            report(failure)
+            reportActive(failure)
         } catch (failure: IllegalArgumentException) {
-            report(failure)
+            reportActive(failure)
         } catch (failure: IllegalStateException) {
-            report(failure)
+            reportActive(failure)
         } catch (failure: SecurityException) {
-            report(failure)
+            reportActive(failure)
         } catch (failure: SQLiteException) {
-            report(failure)
+            reportActive(failure)
         } catch (failure: URISyntaxException) {
-            report(failure)
+            reportActive(failure)
         }
     }
 
@@ -139,10 +153,12 @@ class SourcesViewModel(application: Application) : AndroidViewModel(application)
         mutableState.value = mutableState.value.copy(recents = recents)
     }
 
-    internal fun report(failure: Exception) {
+    internal fun report(failure: Exception, endOpening: Boolean = false) {
         Log.w("MDReader", "Document operation failed", failure)
-        mutableState.value = mutableState.value.copy(
-            loading = false, error = failure.message ?: failure.javaClass.simpleName,
+        val current = mutableState.value
+        mutableState.value = current.copy(
+            loading = if (endOpening) false else current.loading,
+            error = failure.message ?: failure.javaClass.simpleName,
         )
     }
 }

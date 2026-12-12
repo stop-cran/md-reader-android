@@ -19,4 +19,8 @@
     <string name="recent_documents">Recently opened</string>
     <string name="clear_history">Clear history</string>
     <string name="remove_recent">Remove</string>
+    <string name="sources">Sources</string>
+    <string name="source_attention">Open Sources for operation details.</string>
+    <string name="no_external_handler">No external app can open this link.</string>
+    <string name="open_external_link">Open link with</string>
 </resources>

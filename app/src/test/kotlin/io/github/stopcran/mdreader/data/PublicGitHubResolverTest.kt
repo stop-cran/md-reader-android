@@ -33,6 +33,16 @@ class PublicGitHubResolverTest {
         }
     }
 
+    @Test
+    fun `encoded separator in a document segment is not sent to the API as a directory`() {
+        var calls = 0
+        val resolver = PublicGitHubResolver(HttpTransport { _, _ -> calls++; result(200, """{"type":"file"}""") })
+        assertThrows(IllegalArgumentException::class.java) {
+            resolver.resolve("o", "r", listOf("main", "a/b.md"))
+        }
+        assertEquals(0, calls)
+    }
+
     private fun result(status: Int, text: String) =
         HttpResult(status, text.toByteArray(), "application/json", null, null)
 }
