@@ -140,7 +140,13 @@ class SourcesScreenTest {
         selectionBack(dismissal = SelectionDismissal.HANDLE_DRAG_SCROLL)
     }
 
-    private enum class SelectionDismissal { BACK, TAP, COPY, SCROLL, HANDLE_DRAG_SCROLL }
+    @Test
+    @Config(sdk = [27])
+    fun `one Back navigates when a scroll hid the toolbar before the block left view`() {
+        selectionBack(dismissal = SelectionDismissal.HIDDEN_TOOLBAR_SCROLL)
+    }
+
+    private enum class SelectionDismissal { BACK, TAP, COPY, SCROLL, HANDLE_DRAG_SCROLL, HIDDEN_TOOLBAR_SCROLL }
 
     private class SelectionToolbar : TextContextMenuProvider {
         var visible = false
@@ -160,6 +166,9 @@ class SourcesScreenTest {
                 visible = false
             }
         }
+
+        /** Hides the toolbar without touching the selection, as a platform toolbar may during a scroll. */
+        fun hide() = session.close()
 
         fun copy() {
             requireNotNull(data).data().components.filterIsInstance<TextContextMenuItem>()
@@ -223,6 +232,23 @@ class SourcesScreenTest {
                 // The trade-off is intentional: scrolling the block back does not restore the selection.
                 rule.onNodeWithTag("markdown-reader").performScrollToIndex(0)
                 rule.onNodeWithText(text).assertIsDisplayed()
+                rule.runOnIdle {
+                    assertTrue(rule.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty())
+                    assertFalse(toolbar.visible)
+                    assertFalse(toolbar.hasSelection())
+                }
+            }
+            SelectionDismissal.HIDDEN_TOOLBAR_SCROLL -> {
+                rule.runOnIdle { toolbar.hide() }
+                rule.runOnIdle { assertFalse(toolbar.visible) }
+                rule.onNodeWithTag("markdown-reader").performScrollToIndex(20)
+                rule.runOnIdle { dispatcher!!.onBackPressed() }
+                rule.runOnIdle {
+                    assertEquals(1, backs)
+                    assertFalse(toolbar.hasSelection())
+                }
+                rule.onNodeWithText("MD Reader").assertIsDisplayed()
+                return
             }
             SelectionDismissal.HANDLE_DRAG_SCROLL -> {
                 val handle = rule.onAllNodes(isPopup())[0]

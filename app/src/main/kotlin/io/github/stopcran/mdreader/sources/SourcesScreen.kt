@@ -80,6 +80,9 @@ private class ReaderSelectionToolbar(private val delegate: TextContextMenuProvid
     /** Key of the list item holding the selection, as of the last time the toolbar was shown. */
     var item: Any? = null
 
+    /** True when the list item holding the selection has left the visible items. */
+    var offscreen: () -> Boolean = { false }
+
     /** False while the selection's toolbar is hidden, e.g. while a selection handle is dragged. */
     var showing by mutableStateOf(false)
         private set
@@ -117,8 +120,12 @@ private fun DismissSelectionScrolledAway(
         selection.locate = { provider ->
             viewport[0]?.takeIf { it.isAttached }?.let { selectedItem(provider, it, listState.layoutInfo) }
         }
+        selection.offscreen = {
+            selection.item?.let { key -> listState.layoutInfo.visibleItemsInfo.none { it.key == key } } == true
+        }
         onDispose {
             selection.locate = null
+            selection.offscreen = { false }
             selection.item = null
         }
     }
@@ -264,10 +271,12 @@ internal fun SourcesScreen(
         toolbar?.let { ReaderSelectionToolbar(it) }
     }
     // The drawer remains above this callback; selection dismisses before any durable navigation (#36).
+    // A selection whose block is out of view (e.g. a scroll hid its toolbar first) never swallows Back.
     ForwardingBackHandler(enabled = state.document != null || state.loading) {
         if (selection?.hasSelection() == true) {
+            val offscreen = selection.offscreen()
             focusManager.clearFocus()
-            true
+            if (offscreen) onBack() else true
         } else {
             onBack()
         }

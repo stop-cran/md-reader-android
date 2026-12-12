@@ -188,7 +188,10 @@ toolbar is shown, and selection focus is cleared once that item leaves the
 visible items; the next Back then navigates. This is a deliberate trade-off:
 scrolling the block back does not restore the selection. Clearing waits while the
 toolbar is hidden, so a selection-handle drag (or auto-scroll during it) that
-moves the block out of view does not clear the selection mid-drag.
+moves the block out of view does not clear the selection mid-drag. Because a
+scroll may also hide the toolbar first, Back checks the recorded item itself: a
+selection whose block is out of view is cleared and the same Back navigates, so
+an invisible selection never takes an extra Back.
 `TextContextMenuProvider`, its composition local and `TextContextMenuKeys` are
 public, non-experimental APIs in the pinned Compose Foundation 1.11.4; only reader
 text is wrapped, leaving drawer and source-entry text fields unchanged. No
