@@ -5,12 +5,16 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import io.github.stopcran.mdreader.core.GitHubRefResolver
+import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
+import io.github.stopcran.mdreader.core.reading.ReadingPosition
 import io.github.stopcran.mdreader.data.DocumentDatabase
 import io.github.stopcran.mdreader.data.DocumentRepository
 import io.github.stopcran.mdreader.data.HttpResult
 import io.github.stopcran.mdreader.data.HttpTransport
+import io.github.stopcran.mdreader.data.ReadingStateStore
 import java.io.File
 import java.io.IOException
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -37,6 +41,7 @@ class SourcesViewModelTest {
     private lateinit var directory: File
     private val store = ViewModelStore()
     private var scope: Job? = null
+    private var models = 0
 
     @Before
     fun prepare() {
@@ -142,12 +147,108 @@ class SourcesViewModelTest {
         assertEquals("a", model.state.value.document?.source?.fragment)
     }
 
+    @Test
+    fun `links push, Back restores the previous visit and its position, Back at root closes durably`() {
+        val repository = repository(HttpTransport { url, _ -> result("# ${url.substringAfterLast('/')}") })
+        val model = model(repository)
+        model.open("https://example.com/a.md")
+        idle(model)
+        val visitA = model.state.value.session.current!!
+        model.onPosition(visitA.id, position(5), settled = true)
+        model.follow("https://example.com/b.md")
+        idle(model)
+        assertEquals("# b.md", model.state.value.document?.text)
+        assertEquals(2, model.state.value.session.visits.size)
+
+        model.back()
+        idle(model)
+        assertEquals("# a.md", model.state.value.document?.text)
+        assertEquals(visitA.id, model.state.value.session.current?.id)
+        assertEquals(position(5), model.state.value.initialPosition)
+        assertNull(model.state.value.initialFragment)
+
+        model.back()
+        idle(model)
+        assertNull(model.state.value.document)
+        assertTrue(model.state.value.session.isClosed)
+        val restarted = model(repository)
+        assertNull(restarted.state.value.document)
+        assertTrue(restarted.state.value.session.isClosed)
+        assertEquals(position(5), ReadingStateStore(database).position(visitA.identity))
+    }
+
+    @Test
+    fun `restart rebuilds the whole stack with each visit's own position`() {
+        val repository = repository(HttpTransport { url, _ -> result("# ${url.substringAfterLast('/')}") })
+        val model = model(repository)
+        model.open("https://example.com/a.md")
+        idle(model)
+        model.onPosition(model.state.value.session.current!!.id, position(1), settled = true)
+        model.follow("https://example.com/b.md")
+        idle(model)
+        model.onPosition(model.state.value.session.current!!.id, position(2), settled = false)
+        idle(model)
+        model.followAnchor("part")
+        idle(model)
+        model.onPosition(model.state.value.session.current!!.id, position(3), settled = false)
+        model.flushPosition()
+        idle(model)
+
+        val restarted = model(repository)
+        val state = restarted.state.value
+        assertEquals("# b.md", state.document?.text)
+        assertEquals(listOf(position(1), position(2), position(3)), state.session.visits.map { it.position })
+        assertEquals("part", state.initialFragment)
+        assertEquals(position(3), state.initialPosition)
+        restarted.onInitialTarget(state.session.current!!.id, InitialTargetOutcome.FRAGMENT)
+        restarted.back()
+        idle(restarted)
+        assertEquals(position(2), restarted.state.value.initialPosition)
+        assertNull(restarted.state.value.initialFragment)
+        restarted.back()
+        idle(restarted)
+        assertEquals("# a.md", restarted.state.value.document?.text)
+        assertEquals(position(1), restarted.state.value.initialPosition)
+        assertFalse(restarted.state.value.session.canGoBack)
+    }
+
+    @Test
+    fun `explicit fragment overrides the saved position once and a missing one gives a notice`() {
+        val model = model(repository(HttpTransport { _, _ -> result("# A") }))
+        model.open("https://example.com/a.md")
+        idle(model)
+        model.onPosition(model.state.value.session.current!!.id, position(4), settled = true)
+        model.open("https://example.com/a.md#gone")
+        idle(model)
+        val visit = model.state.value.session.current!!
+        assertEquals(1, model.state.value.session.visits.size)
+        assertEquals("gone", model.state.value.initialFragment)
+        assertEquals(position(4), model.state.value.initialPosition)
+        model.onInitialTarget(visit.id, InitialTargetOutcome.FRAGMENT_MISSING)
+        assertEquals("gone", model.state.value.missingSection)
+        assertFalse(model.state.value.session.current!!.fragmentPending)
+        model.noticeShown()
+        assertNull(model.state.value.missingSection)
+
+        model.open("https://example.com/a.md")
+        idle(model)
+        assertNull(model.state.value.initialFragment)
+        assertEquals(position(4), model.state.value.initialPosition)
+    }
+
+    private fun position(offset: Int) = ReadingPosition(offset, 1, 0.5f, 0.1f, offset, 0)
+
+    private fun idle(model: SourcesViewModel) {
+        pumpUntil { model.viewModelScope.coroutineContext[Job]!!.children.none { !it.isCompleted } }
+    }
+
     private fun repository(http: HttpTransport) = DocumentRepository(database, directory, http,
         GitHubRefResolver { _, _, _ -> error("Not a GitHub source") })
 
     private fun model(repository: DocumentRepository): SourcesViewModel {
-        val model = SourcesViewModel(RuntimeEnvironment.getApplication()) { repository }
-        store.put("sources", model)
+        val model = SourcesViewModel(RuntimeEnvironment.getApplication(), { repository },
+            { ReadingStateStore(database) })
+        store.put("sources-${++models}", model)
         scope = model.viewModelScope.coroutineContext[Job]
         pumpUntil { scope!!.children.none { !it.isCompleted } }
         return model
@@ -158,7 +259,7 @@ class SourcesViewModelTest {
     private fun pumpUntil(predicate: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (!predicate() && System.nanoTime() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
             Thread.sleep(5)
         }
         assertTrue("Asynchronous operation did not reach the expected state", predicate())

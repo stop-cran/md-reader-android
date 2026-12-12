@@ -1,5 +1,6 @@
 package io.github.stopcran.mdreader.sources
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,12 +22,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +42,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.stopcran.mdreader.R
+import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
+import io.github.stopcran.mdreader.core.reading.ReadingPosition
 import io.github.stopcran.mdreader.reader.MarkdownReader
 import java.text.DateFormat
 import java.util.Date
@@ -88,10 +95,24 @@ internal fun SourcesScreen(
     onLink: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
+    onBack: () -> Unit = {},
+    onPosition: (visitId: String, position: ReadingPosition, settled: Boolean) -> Unit = { _, _, _ -> },
+    onInitialTarget: (visitId: String, outcome: InitialTargetOutcome) -> Unit = { _, _ -> },
+    onNoticeShown: () -> Unit = {},
 ) {
     var url by rememberSaveable { mutableStateOf("") }
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
         mutableStateOf(false)
+    }
+    // Back restores the previous visit, or closes the document at the root (#6).
+    BackHandler(enabled = state.document != null, onBack = onBack)
+    val snackbar = remember { SnackbarHostState() }
+    val missingNotice = state.missingSection?.let { stringResource(R.string.section_missing, it) }
+    LaunchedEffect(missingNotice) {
+        if (missingNotice != null) {
+            onNoticeShown()
+            snackbar.showSnackbar(missingNotice)
+        }
     }
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -102,16 +123,23 @@ internal fun SourcesScreen(
             if (document == null) {
                 SourceList(state, url, { url = it }, onOpen, onPick, onFolder, onRemove, onClear)
             } else {
+                val visitId = state.session.current?.id
                 ReaderHeader(state) { showSources = true }
                 MarkdownReader(
                     markdown = document.text,
                     sourceIdentity = document.source.identity,
                     onLink = { _, target -> onLink(target) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    initialFragment = document.source.fragment,
+                    initialFragment = state.initialFragment,
                     openingToken = state.openingToken,
+                    initialPosition = state.initialPosition,
+                    onInitialTarget = { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
+                    onPositionChange = { position, settled -> visitId?.let { onPosition(it, position, settled) } },
                 )
             }
+        }
+        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
+            SnackbarHost(snackbar)
         }
     }
     if (showSources && state.document != null) {

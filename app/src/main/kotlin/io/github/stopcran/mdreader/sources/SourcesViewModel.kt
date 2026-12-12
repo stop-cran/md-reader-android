@@ -9,7 +9,12 @@ import androidx.lifecycle.viewModelScope
 import io.github.stopcran.mdreader.data.DocumentRecord
 import io.github.stopcran.mdreader.data.OpenDocument
 import io.github.stopcran.mdreader.data.DocumentRepository
+import io.github.stopcran.mdreader.data.ReadingStateStore
 import io.github.stopcran.mdreader.MdReaderApplication
+import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
+import io.github.stopcran.mdreader.core.reading.NavigationSession
+import io.github.stopcran.mdreader.core.reading.ReadingPosition
+import io.github.stopcran.mdreader.core.reading.Visit
 import java.io.IOException
 import java.net.URISyntaxException
 import java.util.UUID
@@ -17,12 +22,18 @@ import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 
+/**
+ * [session] is the navigation history (#6); its current visit is the displayed [document]. [openingToken],
+ * [initialFragment] and [initialPosition] are fixed when a visit is displayed (open, link, Back, restore) and do not
+ * change on refresh or scrolling. [missingSection] is a one-shot notice for an explicit fragment that matched nothing.
+ */
 data class SourcesState(
     val document: OpenDocument? = null,
     val recents: List<DocumentRecord> = emptyList(),
@@ -31,25 +42,41 @@ data class SourcesState(
     val permissionWarning: Boolean = false,
     val folderGranted: Boolean = false,
     val openingToken: String? = null,
+    val session: NavigationSession = NavigationSession(),
+    val initialFragment: String? = null,
+    val initialPosition: ReadingPosition? = null,
+    val missingSection: String? = null,
 )
 
+@Suppress("TooManyFunctions")
 class SourcesViewModel internal constructor(
     application: Application,
     private val repositoryProvider: () -> DocumentRepository,
+    private val readingStateProvider: () -> ReadingStateStore,
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, {
         require(application is MdReaderApplication) { "MD Reader application is required" }
         application.documents
+    }, {
+        require(application is MdReaderApplication) { "MD Reader application is required" }
+        application.readingState
     })
 
     private val repository get() = repositoryProvider()
+    private val readingState get() = readingStateProvider()
     private val local = LocalDocuments(application.contentResolver)
     private val mutableState = MutableStateFlow(SourcesState())
     val state = mutableState.asStateFlow()
     private var opening: Job? = null
 
+    // Durable writes run in submission order, so a later navigation can never be overwritten by an earlier one.
+    private val writer = Dispatchers.IO.limitedParallelism(1)
+    private var pendingPosition: Pair<String, ReadingPosition>? = null
+    private var checkpoint: Job? = null
+
     init {
         operate { updateRecents() }
+        restore()
     }
 
     fun accept(intent: Intent) {
@@ -68,16 +95,94 @@ class SourcesViewModel internal constructor(
         }
     }
 
-    fun open(url: String) {
+    /** Explicit opening (URL entry, recents, intent): starts a new navigation root. */
+    fun open(url: String) = load(url, push = false)
+
+    /** In-app Markdown link: pushes a visit so Back returns to the current one. */
+    fun follow(url: String) = load(url, push = true)
+
+    /** In-document `#fragment` link: pushes a visit of the displayed document. */
+    fun followAnchor(fragment: String) {
+        val document = mutableState.value.document ?: return
+        val current = mutableState.value.session.current ?: return
+        flushPosition()
+        val displayed = mutableState.value.session.current?.position
+        val visit = Visit.opened(UUID.randomUUID().toString(), current.url, current.identity, fragment, displayed)
+        if (mutableState.value.loading) {
+            opening?.cancel()
+            mutableState.value = mutableState.value.copy(loading = false)
+        }
+        operate { show(mutableState.value.session.push(visit), document, UUID.randomUUID().toString()) }
+    }
+
+    /** Back: cancels a pending load, else restores the previous visit, else closes the document. */
+    fun back() {
+        if (mutableState.value.loading) {
+            opening?.cancel()
+            mutableState.value = mutableState.value.copy(loading = false)
+            return
+        }
+        flushPosition()
+        val session = mutableState.value.session.back()
+        val target = session.current ?: return close()
+        val displayed = mutableState.value.document
         startOpening { token ->
-            val document = withContext(Dispatchers.IO) { repository.open(url) }
-            mutableState.value = mutableState.value.copy(document = document, loading = false, openingToken = token)
+            val document = if (displayed?.source?.identity == target.identity) {
+                displayed
+            } else {
+                withContext(Dispatchers.IO) { reopen(target.url) }
+            }
+            show(session, document, token)
             updateRecents()
-            if (document.stored) {
-                val refreshed = withContext(Dispatchers.IO) { repository.refresh(document) }
-                mutableState.value = mutableState.value.copy(document = refreshed)
+        }
+    }
+
+    /** Closes the document; the closed state is persisted, so a restart shows the home screen. */
+    fun close() {
+        flushPosition()
+        opening?.cancel()
+        val closed = mutableState.value.session.close()
+        mutableState.value = mutableState.value.copy(document = null, session = closed, loading = false,
+            openingToken = null, initialFragment = null, initialPosition = null, missingSection = null)
+        persist { readingState.saveSession(closed) }
+    }
+
+    /** Scroll checkpoint from the reader; written at most every [CHECKPOINT_MS] and immediately when [settled]. */
+    fun onPosition(visitId: String, position: ReadingPosition, settled: Boolean) {
+        if (mutableState.value.session.visits.none { it.id == visitId }) return
+        pendingPosition = visitId to position
+        if (settled) {
+            flushPosition()
+        } else if (checkpoint?.isActive != true) {
+            checkpoint = viewModelScope.launch {
+                delay(CHECKPOINT_MS)
+                flushPosition()
             }
         }
+    }
+
+    /** Writes the latest scroll position now; also called on lifecycle stop. */
+    fun flushPosition() {
+        val (visitId, position) = pendingPosition ?: return
+        pendingPosition = null
+        checkpoint?.cancel()
+        val session = mutableState.value.session
+        val visit = session.visits.firstOrNull { it.id == visitId } ?: return
+        mutableState.value = mutableState.value.copy(session = session.withPosition(visitId, position))
+        persist { readingState.checkpoint(visitId, visit.identity, position) }
+    }
+
+    fun onInitialTarget(visitId: String, outcome: InitialTargetOutcome) {
+        val session = mutableState.value.session
+        val visit = session.visits.firstOrNull { it.id == visitId } ?: return
+        if (outcome != InitialTargetOutcome.FRAGMENT && outcome != InitialTargetOutcome.FRAGMENT_MISSING) return
+        mutableState.value = mutableState.value.copy(session = session.fragmentApplied(visitId),
+            missingSection = visit.fragment.takeIf { outcome == InitialTargetOutcome.FRAGMENT_MISSING })
+        persist { readingState.fragmentApplied(visitId) }
+    }
+
+    fun noticeShown() {
+        mutableState.value = mutableState.value.copy(missingSection = null)
     }
 
     fun removeRecent(identity: String) {
@@ -102,20 +207,95 @@ class SourcesViewModel internal constructor(
         }
     }
 
+    /** Restart rebuilds the persisted stack (not a new root); a closed session stays on the home screen. */
+    private fun restore() {
+        startOpening { token ->
+            val session = withContext(Dispatchers.IO) { readingState.session() }
+            val visit = session.current
+            if (visit == null) {
+                mutableState.value = mutableState.value.copy(loading = false)
+                return@startOpening
+            }
+            val document = withContext(Dispatchers.IO) { reopen(visit.url) }
+            show(session, document, token, persistSession = false)
+            updateRecents()
+            refresh(document)
+        }
+    }
+
+    private fun load(url: String, push: Boolean) {
+        startOpening { token ->
+            val document = withContext(Dispatchers.IO) { repository.open(url) }
+            commitVisit(url, document, push, token)
+            updateRecents()
+            refresh(document)
+        }
+    }
+
+    private suspend fun refresh(document: OpenDocument) {
+        if (document.stored) {
+            val refreshed = withContext(Dispatchers.IO) { repository.refresh(document) }
+            if (mutableState.value.document?.source?.identity == refreshed.source.identity) {
+                mutableState.value = mutableState.value.copy(document = refreshed)
+            }
+        }
+    }
+
     private fun openLocal(request: SourceRequest.Local) {
         startOpening { token ->
-            val saved = withContext(Dispatchers.IO) { repository.cached(request.uri.toString()) }
+            val url = request.uri.toString()
+            val saved = withContext(Dispatchers.IO) { repository.cached(url) }
             if (saved != null) {
-                mutableState.value = mutableState.value.copy(document = saved, loading = false, openingToken = token)
+                commitVisit(url, saved, push = false, token = token)
                 updateRecents()
             }
             val copy = withContext(Dispatchers.IO) { local.read(request.uri, request.flags) }
             val document = withContext(Dispatchers.IO) {
-                repository.importLocal(request.uri.toString(), copy.title, copy.bytes, copy.mime)
+                repository.importLocal(url, copy.title, copy.bytes, copy.mime)
             }
+            if (saved == null) commitVisit(url, document, push = false, token = token)
             mutableState.value = mutableState.value.copy(document = document, loading = false,
-                permissionWarning = copy.permissionWarning, openingToken = token)
+                permissionWarning = copy.permissionWarning)
             updateRecents()
+        }
+    }
+
+    private suspend fun commitVisit(url: String, document: OpenDocument, push: Boolean, token: String) {
+        flushPosition()
+        val identity = document.source.identity
+        val saved = withContext(Dispatchers.IO) { readingState.position(identity) }
+        val visit = Visit.opened(UUID.randomUUID().toString(), url, identity, document.source.fragment, saved)
+        val current = mutableState.value.session
+        show(if (push) current.push(visit) else current.open(visit), document, token)
+    }
+
+    /** Persists [session] (on every navigation) before displaying its current visit with a fresh token. */
+    private suspend fun show(
+        session: NavigationSession,
+        document: OpenDocument,
+        token: String,
+        persistSession: Boolean = true,
+    ) {
+        if (persistSession) withContext(writer) { readingState.saveSession(session) }
+        val visit = requireNotNull(session.current)
+        mutableState.value = mutableState.value.copy(
+            document = document, session = session, loading = false, openingToken = token,
+            initialFragment = visit.fragment.takeIf { visit.fragmentPending },
+            initialPosition = visit.position, missingSection = null,
+        )
+    }
+
+    private fun reopen(url: String): OpenDocument = repository.cached(url) ?: repository.open(url)
+
+    private fun persist(block: () -> Unit) {
+        viewModelScope.launch(writer) {
+            try {
+                block()
+            } catch (failure: SQLiteException) {
+                Log.w("MDReader", "Reading state was not saved", failure)
+            } catch (failure: IllegalStateException) {
+                Log.w("MDReader", "Reading state was not saved", failure)
+            }
         }
     }
 
@@ -163,5 +343,9 @@ class SourcesViewModel internal constructor(
             loading = if (endOpening) false else current.loading,
             error = failure.message ?: failure.javaClass.simpleName,
         )
+    }
+
+    private companion object {
+        const val CHECKPOINT_MS = 400L
     }
 }

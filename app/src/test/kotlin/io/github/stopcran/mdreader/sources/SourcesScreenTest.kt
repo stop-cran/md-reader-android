@@ -1,5 +1,7 @@
 package io.github.stopcran.mdreader.sources
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import io.github.stopcran.mdreader.data.DocumentRecord
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import androidx.compose.runtime.getValue
@@ -39,6 +42,26 @@ import org.robolectric.annotation.GraphicsMode
 class SourcesScreenTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun `system Back is handled only while a document is shown`() {
+        val source = DocumentSource("web:document", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        var state by mutableStateOf(SourcesState(document = OpenDocument(source, "# Shown", 0L, true)))
+        var backs = 0
+        var dispatcher: OnBackPressedDispatcher? = null
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = { backs++ }) }
+        }
+        rule.runOnIdle {
+            assertTrue(dispatcher!!.hasEnabledCallbacks())
+            dispatcher!!.onBackPressed()
+            assertEquals(1, backs)
+            state = state.copy(document = null)
+        }
+        rule.runOnIdle { assertFalse(dispatcher!!.hasEnabledCallbacks()) }
+    }
 
     @Test
     fun `loaded document renders Markdown in a bounded reader beside source controls`() {
@@ -70,6 +93,7 @@ class SourcesScreenTest {
         var state by mutableStateOf(SourcesState(
             document = OpenDocument(source, markdown, 0L, true),
             openingToken = "first",
+            initialFragment = "%74arget",
         ))
         rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
         rule.waitUntil(5000) { rule.onAllNodesWithText("Target").fetchSemanticsNodes().isNotEmpty() }

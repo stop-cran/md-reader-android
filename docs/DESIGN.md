@@ -76,7 +76,8 @@ platform justification, so tests assert the applied `TextAlign` and the visual
 justification is checked on the emulator. (#4)
 
 `MarkdownReader(markdown, sourceIdentity, onLink, modifier, justifyParagraphs,
-listState, initialFragment, openingToken)` is standalone and has no #5 repository/storage types. It parses
+listState, initialFragment, openingToken, initialPosition, onInitialTarget,
+onPositionChange)` is standalone and has no #5 repository/storage types. It parses
 off the main thread, shows loading/failure states, and discards prior parsed
 content when input/identity changes. Its callback forwards the opaque source
 identity and original target; it never resolves or launches a URL.
@@ -135,7 +136,57 @@ late failures into newer openings. Source URL fragments remain separate
 initial-target metadata, percent-decoded once by the reader. The initial heading
 target is applied once per successful-opening token/identity/target, not again
 on refresh or failed replacement. In-document
-navigation and history remain later items.
+navigation and history: D-008.
+**D-008 Reading position and navigation history** — A reading position is
+pixel-free: the first visible block's source start offset and line, the fraction
+(0..1) of that block's rendered height scrolled past the top, the source-line
+fraction of the document, and `String.hashCode` fingerprints of the block's
+source text and of the whole text. `:core` `ReadingPositions` maps it back:
+unchanged text resolves by exact source offset (so duplicate blocks stay
+distinct); changed text (refresh) picks the block with the same source text
+nearest the saved line, else the source-line percentage. The same source-line
+fraction and `atFraction`/`lineOf`/`atLine` are the one mapping for #7's slider
+and go-to number. Rotation, font scale and width changes keep the position
+because the reader re-resolves its last anchor after recreation; the
+intra-block offset is a fraction of the newly measured block height.
+Fingerprints only detect change; they are not identities.
+
+`NavigationSession` (pure `:core`, exposed in `SourcesState.session` for #7)
+holds visits oldest first; the last one is displayed and empty means closed.
+Each visit stores its URL, identity, fragment, whether that fragment is still
+pending, and its own position, so the same document can appear twice with
+different positions. Explicit openings (URL entry, recents, picker, VIEW/Share)
+start a new root (owner decision); the previous document keeps its per-document
+position. In-app Markdown links and in-document `#anchor` links push a visit.
+Back (button and predictive gesture via `BackHandler`) restores the previous
+visit's own position, never its original fragment; Back at the root closes the
+document and persists the closed state, so a restart shows the home screen. Back
+while a load is pending cancels that load instead of popping. The stack is
+capped at 100 visits, dropping the oldest. App restart rebuilds the whole
+persisted stack (not a new root) with each visit's position.
+
+A new visit starts from the document's saved per-document position. An explicit
+`#fragment` overrides it once; when it matches nothing, the saved position or the
+top is used and a short snackbar notice names the missing section. Either way
+the fragment is then marked applied and never re-applied to that visit.
+
+Durability: Room schema v2 adds `navigation_visits` (the stack ordered by
+`ordinal`, positions in nullable `position_*` columns) and `reading_positions`
+(latest position per document identity) through the explicit `MIGRATION_1_2`;
+#5's tables are unchanged and there is no destructive fallback. Every
+navigation action writes the whole stack before it is displayed. Scroll
+positions update the visit and its document at most every 400 ms while
+scrolling, immediately when scrolling stops, and on lifecycle stop. All
+reading-state writes go through one ordered writer, so an earlier write never
+lands after a later navigation. Removing/clearing recents keeps saved positions.
+
+The reader's defaulted `initialPosition`, `onInitialTarget` and
+`onPositionChange` parameters (owner-approved) apply a found fragment, else the
+saved position, else keep the top, once per opening token, and report the
+outcome. Positions are emitted only afterwards, so loading never overwrites a
+saved position with the top; callbacks are captured per token, so a stale
+document cannot report into a newer visit. New text for the same token
+(refresh) re-resolves the last position against the new text. (#6)
 
 ## Invariants
 
@@ -149,9 +200,14 @@ navigation and history remain later items.
 - A pre-long-press drag on a link scrolls without following or copying; a link
   tap follows its callback once, and long-press copies rather than follows.
 - Selection is block-local and begins on long-press, not quick double-tap.
+- Reading positions are source anchors with fractions, never pixels; a missing
+  anchor block falls back to the same-text block, then the source-line percentage.
+- Each back-stack visit has its own position; Back at the root closes the
+  document and the closed state is persisted. Every navigation action is
+  persisted before display; scroll checkpoints lose at most 400 ms.
+- Room migrations are explicit and the schema is exported; no destructive fallback.
 
 <!-- Filled by later items. Planned areas, from REQUIREMENTS.md agreed refinements: -->
-<!-- TODO(#6): reading position model and navigation history persistence. -->
 <!-- TODO(#7): edge drawer vs Back gesture region; theme; go-to mapping. -->
 <!-- TODO(#8): GitHub URL/link resolution and folder listings. -->
 <!-- TODO(#9): offline images. -->
