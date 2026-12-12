@@ -108,18 +108,26 @@ turns into `device` continues the boot. Failure stops only this launch's
 recorded processes, so the helper never leaves a window open for approval.
 Owner-assisted setup is a separate, coordinated step outside the helper: the
 owner launches that AVD in a visible window, verifies the displayed host-key
-fingerprint, ticks **Always allow from this computer**, taps **Allow** and
-closes the emulator. Then retry the helper with that now-authorized userdata.
+fingerprint against the host key: the dialog shows the colon-separated MD5 of the
+base64-decoded key in `adbkey.pub` (AOSP `AdbDebuggingManager.getFingerprints`).
+With `ANDROID_USER_HOME` unset, that file is normally `$HOME\.android\adbkey.pub`:
+`([Security.Cryptography.MD5]::Create().ComputeHash([Convert]::FromBase64String((Get-Content "$HOME\.android\adbkey.pub" -Raw).Trim().Split(' ')[0])) | % { $_.ToString('X2') }) -join ':'`
+(derivation from source; not yet compared with a live dialog, #41). Then the owner
+ticks **Always allow from this computer**, taps **Allow** and closes the emulator.
+Then retry the helper with that now-authorized userdata.
 Missing/offline transports still use the bounded boot wait.
 Run the mock-only regression suite without launching an emulator. The tests use
 Pester 3 syntax (`Should Be`), so pin that version (verified with PowerShell 7
 and Pester 3.4):
 `pwsh -NoProfile -Command "Import-Module Pester -MaximumVersion 3.99; Invoke-Pester .\.github\skills\android-emulator\owned-emulator.Tests.ps1 -EnableExit"`.
-This is not #16's live helper verification.
+Mocks are not live evidence.
 
 The #3 storage setup and screenshots used a manually launched, process/port-
-identified instance before integrating #13. Live helper verification remains
-tracked in #16; do not treat the storage evidence as a completed helper test.
+identified instance before integrating #13. #16 ran the helper live (L-001):
+boot, a preflight-rejected second start, a sequential already-launched loser and
+`Stop-OwnedEmulator`. Still mock-only or probe-only: unauthorized-transport
+handling (unverified live; deferred to #41 by the owner), Ctrl+C before the first save, the port-ownership rechecks and cleanup-time record errors.
+A simultaneous same-port/same-AVD race has not been run live.
 
 Use the helpers in `owned-emulator.ps1` (#12); they prove ownership instead of trusting a serial or AVD name:
 
@@ -134,8 +142,9 @@ $s = $emu.Serial
 ```
 
 - Owned means all of: the `emulator.exe` this session started (PID and start time) is alive; only it or its recorded `qemu-system-*` child (PID and creation time; created after the launcher started) listens on the serial's console and adb ports; and the first trimmed `emu avd name` line matches the AVD. A parent PID match alone is never trusted: Windows keeps stale parent PIDs and reuses PIDs.
-- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified, before the boot wait. It sends no adb command to the serial before the ports are owned, then checks the transport, waits for a successful `sys.boot_completed` result of exactly `1` and checks the name. On any error or interruption it stops only the recorded processes.
-- Parallel sessions can race for the same port or AVD. Expected but not yet observed (#12): the losing launch exits (AVD lock or busy port). Either way it never owns the ports, so `Start-OwnedEmulator` stops only its own recorded processes and throws without touching the serial. Retry with an AVD that is not running; the retry picks a newly checked free port.
+- `Start-OwnedEmulator` writes the launch record to `-RecordPath` right after launch and again when the qemu child is verified. It checks port ownership before boot polling and rechecks it before each targeted `sys.boot_completed` probe. Boot requires a successful result of exactly `1` and a final ownership/name check. On error or Ctrl+C, cleanup targets only the identified launch processes, even if Ctrl+C arrives before the first save (mock evidence only for the current code). A cleanup-time record error is reported as a warning so it does not hide the original failure (mock evidence only). A hard kill of the shell skips cleanup: if a record was written, load it (`$emu = Get-Content $rec -Raw | ConvertFrom-Json`), run `Stop-OwnedEmulator $emu`, then run the [cleanup check](#stop) and report any unproven listeners.
+- Startup inventory reads AVD names and rejects an already-running AVD without launching or stopping anything. If parallel sessions pass inventory at the same time, a losing launch never owns the ports: `Start-OwnedEmulator` throws and stops only its own recorded processes without sending adb to either serial. In staged #16 runs (winner already booted, inventory bypassed; L-001), the loser took the next free port and its emulator exited (cause presumed AVD lock; not captured), giving `emulator process exited`. In a truly simultaneous start both may pick the same port; foreign listeners only keep the loser polling, so it fails with `emulator process exited` or, after up to `-BootTimeoutSec`, `ports not owned before timeout` (unverified live). Retry with an AVD that is not running.
+- After `emu kill`, the emulator may briefly leave its own `emulator -kill <qemu PID> -sleep 20` watchdog processes; they exit by themselves. Do not kill them.
 - Before app commands in a new shell, `Test-OwnedEmulator $emu` must return `True`; otherwise stop and start again.
 - `-no-snapshot-save` alone still loads an old Quick Boot snapshot with stale app state; the helper passes both flags.
 
@@ -173,6 +182,7 @@ Stop-OwnedEmulator $emu   # `emu kill` only after ownership verifies; otherwise 
 ```
 
 If the launcher has exited, `Stop-OwnedEmulator` still stops a surviving qemu through its recorded identity and warns. Listeners it cannot prove are owned are reported, never killed; report them to the owner instead of killing by name or serial.
+The helper rechecks port ownership after the AVD-name check, immediately before asking adb for a graceful stop; if that recheck fails it warns, skips `emu kill` and stops only the recorded processes (mock evidence only). These are separate operations, not an atomic guarantee.
 
 Cleanup check, also after a failed start (#32). The helper lookups suppress errors, so their empty output is not proof; every query here stops on error, and a recorded PID reused by another process counts as remaining, not as yours:
 

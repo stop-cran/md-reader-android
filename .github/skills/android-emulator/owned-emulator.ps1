@@ -30,7 +30,26 @@ function Test-SameInstant($Actual, $Recorded) {
 }
 
 function Save-OwnedEmulatorRecord($Emulator) {
-    if ($Emulator -and $Emulator.RecordPath) { $Emulator | ConvertTo-Json | Set-Content -Encoding utf8 $Emulator.RecordPath }
+    if ($Emulator -and $Emulator.RecordPath) {
+        $Emulator | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath $Emulator.RecordPath -ErrorAction Stop
+    }
+}
+
+function New-EmulatorLauncher([string]$Avd, [int]$Port) {
+    $launcher = [System.Diagnostics.Process]::new()
+    $launcher.StartInfo.FileName = $script:EmulatorExe
+    $launcher.StartInfo.Arguments = "-avd `"$Avd`" -port $Port -no-snapshot-load -no-snapshot-save"
+    $launcher.StartInfo.WorkingDirectory = $PWD.ProviderPath
+    $launcher.StartInfo.UseShellExecute = $true
+    $launcher.StartInfo.WindowStyle = 'Hidden'
+    $launcher
+}
+
+function Set-OwnedEmulatorLaunchIdentity($Emulator, $Launcher) {
+    if ($Launcher.Id) {
+        $Emulator.Pid = $Launcher.Id
+        $Emulator.StartTime = $Launcher.StartTime.ToString('o')
+    }
 }
 
 function Get-OwnedEmulatorProcess($Emulator) {
@@ -94,7 +113,9 @@ function Test-OwnedEmulator($Emulator) {
 function Stop-OwnedEmulatorProcess($Emulator) {
     # Never touches the serial: stops only the recorded launcher/child pair, and reports what it could not prove.
     if (-not $Emulator) { return }
-    Register-OwnedEmulatorChild $Emulator
+    # A failed record write must not prevent stopping an identified process or reporting what remains.
+    $recordError = $null
+    try { Register-OwnedEmulatorChild $Emulator } catch { $recordError = $_ }
     $child = Get-OwnedEmulatorChild $Emulator
     if ($child) { Stop-Process -Id $child.ProcessId -Force -ErrorAction SilentlyContinue }
     if (Get-OwnedEmulatorProcess $Emulator) { Stop-Process -Id $Emulator.Pid -Force -ErrorAction SilentlyContinue }
@@ -108,6 +129,7 @@ function Stop-OwnedEmulatorProcess($Emulator) {
         Write-Warning ("Ports $($Emulator.Port)/$($Emulator.Port + 1) still have listeners (PID $($left -join ', ')); " +
             "not stopped because ownership is unproven ($what). Report it; do not kill by name or serial.")
     }
+    if ($recordError) { throw $recordError }
 }
 
 function Start-OwnedEmulator {
@@ -119,19 +141,20 @@ function Start-OwnedEmulator {
     $port = 5554
     while ($running.Serial -contains "emulator-$port" -or
            (Get-NetTCPConnection -LocalPort $port, ($port + 1) -State Listen -ErrorAction SilentlyContinue)) { $port += 2 }
-    $emulator = $null
+    $emulator = [pscustomobject]@{
+        Avd = $Avd; Port = $port; Serial = "emulator-$port"; Pid = $null; StartTime = $null
+        ChildPid = $null; ChildStart = $null; RecordPath = $RecordPath
+    }
+    # Keep the process object before starting it so finally can recover the identity before the first save.
+    $launcher = New-EmulatorLauncher $Avd $port
     $ok = $false
     try {
-        $proc = Start-Process $script:EmulatorExe -WindowStyle Hidden -PassThru `
-            -ArgumentList '-avd', $Avd, '-port', "$port", '-no-snapshot-load', '-no-snapshot-save'
-        $emulator = [pscustomobject]@{
-            Avd = $Avd; Port = $port; Serial = "emulator-$port"; Pid = $proc.Id; StartTime = $proc.StartTime.ToString('o')
-            ChildPid = $null; ChildStart = $null; RecordPath = $RecordPath
-        }
+        if (-not $launcher.Start()) { throw "Could not start emulator process for AVD $Avd." }
+        Set-OwnedEmulatorLaunchIdentity $emulator $launcher
         Save-OwnedEmulatorRecord $emulator
         $deadline = (Get-Date).AddSeconds($BootTimeoutSec)
-        $fail = { param($why) throw "Emulator ownership not proven for $($emulator.Serial) ($why). No adb command was sent to it; only this session's recorded processes were stopped (see warnings). Retry Start-OwnedEmulator." }
-        # No adb command reaches the serial until this session's process tree owns its ports.
+        $fail = { param($why) throw "Emulator ownership not proven for $($emulator.Serial) ($why). Stopping only this session's recorded processes (see warnings). Retry Start-OwnedEmulator." }
+        # Do not probe the new launch's serial until this session's process tree owns its ports.
         while ($true) {
             Register-OwnedEmulatorChild $emulator
             if (Test-OwnedEmulatorPorts $emulator) { break }
@@ -153,6 +176,7 @@ function Start-OwnedEmulator {
             }
             $boot = @('not queried (transport not ready)')
             if ($state -ceq 'device') {
+                if (-not (Test-OwnedEmulatorPorts $emulator)) { & $fail 'ports no longer owned before boot probe' }
                 $boot = @(adb -s $emulator.Serial shell getprop sys.boot_completed 2>&1)
                 if ($LASTEXITCODE -eq 0 -and ($boot -join "`n").Trim() -ceq '1') { break }
             }
@@ -165,21 +189,29 @@ function Start-OwnedEmulator {
         if (-not (Test-OwnedEmulator $emulator)) { throw "Emulator ownership check failed after boot for $($emulator.Serial); stopping only this session's recorded processes." }
         $ok = $true
         $emulator
-    } catch {
-        $ok = $true   # cleanup below; finally must not repeat it
-        Stop-OwnedEmulatorProcess $emulator
-        throw
     } finally {
-        # Also runs on Ctrl+C or a pipeline stop, which skip catch.
-        if (-not $ok) { Stop-OwnedEmulatorProcess $emulator }
+        try {
+            if (-not $ok) {
+                if (-not $emulator.StartTime) { Set-OwnedEmulatorLaunchIdentity $emulator $launcher }
+                # Keep the original failure; report a cleanup-time record error instead of replacing it.
+                if ($emulator.StartTime) {
+                    try { Stop-OwnedEmulatorProcess $emulator } catch { Write-Warning "Cleanup of $($emulator.Serial) reported: $($_.Exception.Message)" }
+                }
+            }
+        } finally {
+            $launcher.Dispose()
+        }
     }
 }
 
 function Stop-OwnedEmulator($Emulator) {
-    if (Test-OwnedEmulator $Emulator) {
+    $named = Test-OwnedEmulator $Emulator
+    if ($named -and (Test-OwnedEmulatorPorts $Emulator)) {
         adb -s $Emulator.Serial emu kill | Out-Null
         $p = Get-OwnedEmulatorProcess $Emulator
         if ($p) { $p.WaitForExit(60000) | Out-Null }
+    } elseif ($named) {
+        Write-Warning "Ports of $($Emulator.Serial) are no longer owned after the AVD-name check; skipping emu kill and stopping only the recorded processes."
     } elseif (-not (Get-OwnedEmulatorProcess $Emulator) -and (Get-OwnedEmulatorChild $Emulator)) {
         Write-Warning "Launcher $($Emulator.Pid) exited but its recorded qemu child $($Emulator.ChildPid) is still running; stopping that child only."
     }
