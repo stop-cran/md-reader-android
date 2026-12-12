@@ -79,9 +79,9 @@ adb -s $s shell monkey -p io.github.stopcran.mdreader 1
 ```
 Use `monkey` without `-c`: with a category it fails to resolve the launcher intent.
 
-Future step: these work only after the roadmap adds `VIEW`/`SEND` intent
-filters; the #3 manifest declares only `MAIN`/`LAUNCHER`, so they do not
-resolve yet. Open a URL or share into the app:
+The #5 manifest declares `VIEW`/`SEND` filters. Web URLs remain best effort;
+Share is the dependable entry. These recipes still require the live emulator
+acceptance run (#5); #3 verified only `MAIN`/`LAUNCHER`. Open a URL or share:
 ```powershell
 adb -s $s shell am start -a android.intent.action.VIEW -d "<url>" io.github.stopcran.mdreader
 adb -s $s shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<url>" io.github.stopcran.mdreader

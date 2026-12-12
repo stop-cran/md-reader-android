@@ -1,5 +1,7 @@
 package io.github.stopcran.mdreader.core.markdown
 
+import io.github.stopcran.mdreader.core.decodePercentEncodedUtf8
+
 /** Lines are one-based; offsets are UTF-16 indices in the original input, end-exclusive. */
 data class SourceRange(val startLine: Int, val endLine: Int, val startOffset: Int, val endOffset: Int)
 
@@ -52,27 +54,8 @@ data class MarkdownDocument(
      * equal a generated GitHub slug exactly. Empty, decoded-empty or malformed fragments match nothing.
      */
     fun blockForAnchor(fragment: String): Int? {
-        val slug = percentDecode(fragment)
+        val slug = decodePercentEncodedUtf8(fragment)
         if (slug.isNullOrEmpty()) return null
         return headings.firstOrNull { it.slug == slug }?.blockIndex
-    }
-}
-
-private const val HEX_RADIX = 16
-private val MALFORMED_ESCAPE = Regex("%(?![0-9A-Fa-f]{2})")
-private val DECODE_TOKEN = Regex("%([0-9A-Fa-f]{2})|[^%]+")
-
-private fun percentDecode(value: String): String? {
-    if (MALFORMED_ESCAPE.containsMatchIn(value)) return null
-    val output = java.io.ByteArrayOutputStream()
-    DECODE_TOKEN.findAll(value).forEach { token ->
-        val escape = token.groups[1]?.value
-        val bytes = if (escape != null) byteArrayOf(escape.toInt(HEX_RADIX).toByte()) else token.value.toByteArray()
-        output.write(bytes)
-    }
-    return try {
-        Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(output.toByteArray())).toString()
-    } catch (_: java.nio.charset.CharacterCodingException) {
-        null
     }
 }
