@@ -88,16 +88,8 @@ internal class DocumentImages(
         val pinned = urls.keys
         val repository = withContext(Dispatchers.IO) { store() }
         val sizes = mutableMapOf<String, Long>()
-        val cached = mutableMapOf<String, StoredImage>()
         // Publish all saved copies before any slow network request, including when retrying failed refreshes.
-        for ((url, aliases) in urls) {
-            val file = withContext(Dispatchers.IO) { attempt { repository.cached(url) } }.getOrNull()
-            if (file != null && sizes.values.sum() + file.size <= ImagePolicy.DOCUMENT_BYTES) {
-                sizes[url] = file.size
-                aliases.forEach { cached[it] = file }
-            }
-        }
-        state = state.copy(files = cached.toMap(), failures = state.failures - "")
+        state = state.copy(files = savedCopies(repository, urls, sizes), failures = state.failures - "")
         publish(state)
         for ((url, aliases) in urls) {
             if (!refresh && url in sizes) continue
@@ -124,6 +116,23 @@ internal class DocumentImages(
             publish(state)
         }
         publish(state.copy(loading = false))
+    }
+
+    /** Saved copies within the document budget, by target; records each counted copy's size in [sizes]. */
+    private suspend fun savedCopies(
+        repository: ImageStore,
+        urls: Map<String, List<String>>,
+        sizes: MutableMap<String, Long>,
+    ): Map<String, StoredImage> {
+        val files = mutableMapOf<String, StoredImage>()
+        for ((url, aliases) in urls) {
+            val file = withContext(Dispatchers.IO) { attempt { repository.cached(url) } }.getOrNull()
+            if (file != null && sizes.values.sum() + file.size <= ImagePolicy.DOCUMENT_BYTES) {
+                sizes[url] = file.size
+                aliases.forEach { files[it] = file }
+            }
+        }
+        return files
     }
 }
 
