@@ -32,6 +32,10 @@ import androidx.compose.runtime.getValue
 import io.github.stopcran.mdreader.core.github.LinkTarget
 
 class MainActivity : ComponentActivity() {
+    // The default factory routes Application-only ViewModels through AndroidViewModelFactory.getInstance, a
+    // process-wide singleton that keeps the first Application it saw; the creation extras carry this one's.
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory =
+        ViewModelProvider.AndroidViewModelFactory()
     private val sources by lazy { ViewModelProvider(this)[SourcesViewModel::class.java] }
     private val readerSettings by lazy { ViewModelProvider(this)[ReaderSettingsViewModel::class.java] }
     private val documentPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

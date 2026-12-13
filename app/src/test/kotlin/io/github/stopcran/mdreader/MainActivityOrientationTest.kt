@@ -1,10 +1,13 @@
 package io.github.stopcran.mdreader
 
+import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
+import io.github.stopcran.mdreader.sources.SourcesViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +29,26 @@ class MainActivityOrientationTest {
             scenario.onActivity {
                 assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, it.requestedOrientation)
             }
+        }
+    }
+
+    @Test
+    fun `view models get this activity's application, not the one a process-wide factory kept`() {
+        // Robolectric gives each test a new Application in the same JVM; this factory singleton outlives them.
+        val singleton = ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance")
+            .apply { isAccessible = true }
+        val previous = singleton.get(null)
+        singleton.set(null, ViewModelProvider.AndroidViewModelFactory(Application()))
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity {
+                    val provider = ViewModelProvider(it)
+                    assertSame(it.application, provider[ReaderSettingsViewModel::class.java].getApplication())
+                    assertSame(it.application, provider[SourcesViewModel::class.java].getApplication())
+                }
+            }
+        } finally {
+            singleton.set(null, previous)
         }
     }
 
