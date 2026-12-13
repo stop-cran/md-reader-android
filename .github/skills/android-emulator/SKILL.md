@@ -167,6 +167,35 @@ adb -s $s shell am start -a android.intent.action.VIEW -d "<url>" io.github.stop
 adb -s $s shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<url>" io.github.stopcran.mdreader
 ```
 
+## Serve a local test document over HTTP (#83)
+
+For an `http://` source, serve a scratch folder from the host. Bind to
+`127.0.0.1` so nothing is exposed to the network; the emulator reaches the
+host's loopback at `10.0.2.2` (cleartext is allowed by the manifest). Serve
+only a folder in the session's files dir, never the repo or a home folder:
+everything in it is readable. Port `0` lets Windows pick a free port, so no
+existing listener is disturbed; the check after start proves the listener is
+yours (if it fails, stop your process as below and retry):
+
+```powershell
+$dir = '<session files dir>\http'; New-Item -ItemType Directory -Force $dir | Out-Null
+Set-Content -Encoding utf8 "$dir\doc.md" "# HTTP test`n`nServed from the host."
+$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); $port = $l.LocalEndpoint.Port; $l.Stop()
+$srv = Start-Process python -ArgumentList '-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', "`"$dir`"" -PassThru -WindowStyle Hidden
+@{ Port = $port; Pid = $srv.Id } | ConvertTo-Json | Set-Content "$dir.json"   # the server outlives this shell
+Start-Sleep 3; @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $port).OwningProcess -eq $srv.Id   # must print True
+adb -s $s shell am start -a android.intent.action.VIEW -d "http://10.0.2.2:$port/doc.md" io.github.stopcran.mdreader
+```
+
+Stop it by its recorded PID after confirming the command line, never by name:
+
+```powershell
+$h = Get-Content "$dir.json" -Raw | ConvertFrom-Json
+$p = Get-CimInstance Win32_Process -Filter "ProcessId=$($h.Pid)" -ErrorAction Stop
+if ($p.CommandLine -like "* -m http.server $($h.Port) *") { Stop-Process -Id $h.Pid -ErrorAction Stop } elseif ($p) { "PID $($h.Pid) is not this server: $($p.CommandLine)" }
+@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $h.Port).Count   # 0 when stopped
+```
+
 ## Inspect and drive
 
 - Screenshot: `cmd /c "adb -s $s exec-out screencap -p > %TEMP%\mdr.png"`, then view the file. Always use `cmd /c`: PowerShell redirection corrupts the PNG.

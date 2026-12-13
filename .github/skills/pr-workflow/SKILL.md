@@ -56,7 +56,7 @@ The author session never reviews its own PR. The coordinator (or author) starts 
 3. Saves the PR body verbatim outside the repo, then invokes each selected profile in `.github/agents/` as a subagent with the handoff from `docs/review-agents.md` (patch path, head SHA, acceptance criteria, PR body snapshot). Bounded probes follow [Reviewer-session probes](../../../docs/review-agents.md#reviewer-session-probes).
 4. Consolidates the reports, adds `Reviewed: <sha>`, and posts with `gh pr review <PR> -R stop-cran/md-reader-android --comment --body-file <file>` (as stop-cran). The verdict goes in the body: stop-cran also authored the PR, and GitHub does not let an author approve its own PR.
 
-The author adjudicates every finding on the PR (fixed / deferred to new issue / rejected with reason). If the head changes, follow [Delta review](../../../docs/review-agents.md#delta-review), including its rebase-only carry-forward conditions. After approval the author does not push to the approved head unless the coordinator or owner asks; any new head needs the review and owner confirmation its route requires. (#23, L-017)
+The author adjudicates every finding on the PR (fixed / deferred to issue #N / rejected with reason). If the head changes, follow [Delta review](../../../docs/review-agents.md#delta-review), including its rebase-only carry-forward conditions. After approval the author does not push to the approved head unless the coordinator or owner asks; any new head needs the review and owner confirmation its route requires. (#23, L-017)
 
 ## 6. Merge and clean up
 

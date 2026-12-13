@@ -65,7 +65,20 @@ boundaries when deviating and report what changed and why.
    `send_session_message`, naming the tasks, and waits; its reviewer requests
    through the child, which relays. A session outside coordinated work follows
    the limits and the invocation below and checks `get_sessions_status` for
-   other Gradle or emulator activity before starting. Run Gradle as
+   other Gradle or emulator activity before starting.
+   Grant one exact command and commit. Before granting, list running Java and
+   emulator processes; a Gradle wrapper's command line names its worktree's
+   `gradle-wrapper.jar` and its tasks:
+   `Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='emulator.exe' OR Name LIKE 'qemu-system%'" | Select-Object ProcessId, CreationDate, CommandLine | Format-List`.
+   A broader run already in flight stands in for a requested narrower one only
+   if it covers those checks on the same commit. Every run report (start,
+   finish or failure) quotes the grant it ran under (the grant message's
+   `source_tool_call_id` when its envelope shows one, otherwise its exact
+   text), the exact command and the full commit SHA. A grant missing from your
+   visible history is not by itself evidence that none was given: messages can
+   cross or not be shown to you. Ask the child once for the grant it quoted,
+   then correct the record without accusation. (#83)
+   Run Gradle as
    `.\gradlew.bat --no-daemon "-Dorg.gradle.jvmargs=-Xmx2g" <tasks>` with the
    inherited JDK 17: never set `JAVA_HOME` (a JBR 25 run failed
    `HttpTransportTest` as an environment error), never run `gradlew --stop`
