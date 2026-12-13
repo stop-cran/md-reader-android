@@ -63,6 +63,21 @@ class ReaderSelectionBackTest {
     }
 
     @Test
+    fun `Back clears a selection shown by the platform toolbar the app does not provide`() {
+        // Production has no app-level toolbar provider: foundation installs one inside each SelectionContainer.
+        select(injectToolbar = false)
+        rule.runOnIdle { dispatcher!!.onBackPressed() }
+        rule.onNodeWithText(text).assertIsDisplayed()
+        rule.runOnIdle {
+            assertEquals(0, backs)
+            assertTrue(rule.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty())
+            dispatcher!!.onBackPressed()
+        }
+        rule.runOnIdle { assertEquals(1, backs) }
+        rule.onNodeWithText("MD Reader").assertIsDisplayed()
+    }
+
+    @Test
     fun `predictive Back clears selection and cancellation keeps it`() {
         select()
         rule.runOnIdle {
@@ -157,14 +172,14 @@ class ReaderSelectionBackTest {
         rule.onNodeWithText("MD Reader").assertIsDisplayed()
     }
 
-    private fun select() {
+    private fun select(injectToolbar: Boolean = true) {
         val source = DocumentSource("web:selection", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
         val markdown = "# Title\n\n$text\n\n" + (1..40).joinToString("\n\n") { "Paragraph $it." }
         var state by mutableStateOf(SourcesState(document = OpenDocument(source, markdown, 0L, true)))
         rule.setContent {
             dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar) {
+            CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar.takeIf { injectToolbar }) {
                 MdReaderTheme {
                     SourcesScreen(state, {}, {}, {}, {}, {}, {}, onBack = {
                         backs++
@@ -181,7 +196,10 @@ class ReaderSelectionBackTest {
         rule.onNodeWithText(text).performTouchInput { down(point) }
         rule.mainClock.advanceTimeBy(800)
         rule.onNodeWithText(text).performTouchInput { up() }
-        rule.runOnIdle { assertSelectionShown() }
+        rule.runOnIdle {
+            assertTrue(rule.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
+            if (injectToolbar) assertTrue(toolbar.visible)
+        }
     }
 
     private fun scrollTo(index: Int) = rule.onNodeWithTag("markdown-reader").performScrollToIndex(index)
