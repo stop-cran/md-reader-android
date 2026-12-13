@@ -2,6 +2,9 @@ package io.github.stopcran.mdreader.data
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.util.AtomicFile
 import android.util.Log
 import io.github.stopcran.mdreader.core.ImagePolicy
@@ -25,6 +28,7 @@ class ImageStore(
     private val http: HttpTransport = UrlConnectionTransport(
         ImagePolicy.MAX_BYTES, ImagePolicy.contentTypes.joinToString(), TRANSFER_TIMEOUT_MS,
     ),
+    private val syncDirectory: (File) -> Unit = ::syncImageDirectory,
     private val moveManifest: (File, File) -> Unit = { source, target ->
         Files.move(source.toPath(), target.toPath(),
             StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -33,10 +37,26 @@ class ImageStore(
     init {
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create image store" }
         synchronized(this) {
-            val retained = metadata().mapNotNull { readPointer(it) }.toSet()
-            files().filter { it.extension == "image" && it.name !in retained }.forEach { delete(it) }
+            removeOrphans()
             files().filter { it.extension in listOf("tmp", "new") }.forEach { delete(it) }
         }
+    }
+
+    /**
+     * A publication whose directory sync failed leaves its predecessor unreferenced. Delete such bytes only
+     * after a successful sync; otherwise keep them and retry at the next startup or publication.
+     */
+    private fun removeOrphans() {
+        val retained = metadata().mapNotNull { readPointer(it) }.toSet()
+        val obsolete = files().filter { it.extension == "image" && it.name !in retained }
+        if (obsolete.isEmpty()) return
+        try {
+            syncDirectory(directory)
+        } catch (failure: IOException) {
+            Log.w("MDReader", "Keeping unreferenced images: directory sync failed", failure)
+            return
+        }
+        obsolete.forEach { delete(it) }
     }
 
     @Synchronized
@@ -71,6 +91,7 @@ class ImageStore(
 
     @Synchronized
     private fun publish(url: String, bytes: ByteArray, pinned: Set<String>): StoredImage {
+        removeOrphans()
         val old = cached(url)
         val protected = pinned.map(::key).toSet() + key(url)
         val candidates = metadata().sortedBy { it.lastModified() }
@@ -91,10 +112,14 @@ class ImageStore(
         try {
             FileOutputStream(temporary).use { it.write(bytes); it.fd.sync() }
             check(temporary.renameTo(file)) { "Cannot publish image bytes" }
+            // Persist the bytes' name before any pointer can refer to it.
+            syncDirectory(directory)
             val meta = File(directory, "${key(url)}.meta")
             writeManifest(meta, file.name)
             // Once the pointer moved, the new bytes are live: a failed readback must not delete them.
             published = true
+            // A failed sync leaves the pointer live but its durability unknown. Keep both generations.
+            syncDirectory(directory)
             check(readPointer(meta) == file.name) { "Cannot publish image metadata" }
         } finally {
             if (temporary.exists()) delete(temporary)
@@ -142,14 +167,36 @@ class ImageStore(
     private fun delete(file: File) {
         if (file.exists() && !file.delete()) throw IOException("Cannot remove image store file")
     }
-    private fun key(url: String) = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
 
     private companion object {
         const val POINTER_BYTES = 128
         const val MAX_STORED_IMAGES = 512
         const val TRANSFER_TIMEOUT_MS = 60_000L
     }
+}
+
+private fun key(url: String) = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+    .joinToString("") { "%02x".format(it) }
+
+internal fun syncImageDirectory(directory: File) {
+    val descriptor = try {
+        Os.open(directory.path, OsConstants.O_RDONLY, 0)
+    } catch (failure: ErrnoException) {
+        throw IOException("Cannot sync image directory", failure)
+    }
+    var failure: IOException? = null
+    try {
+        Os.fsync(descriptor)
+    } catch (error: ErrnoException) {
+        failure = IOException("Cannot sync image directory", error)
+    } finally {
+        try {
+            Os.close(descriptor)
+        } catch (error: ErrnoException) {
+            failure?.addSuppressed(error) ?: run { failure = IOException("Cannot sync image directory", error) }
+        }
+    }
+    failure?.let { throw it }
 }
 
 internal fun decodeImage(bytes: ByteArray, expectedMime: String? = null): Bitmap {
