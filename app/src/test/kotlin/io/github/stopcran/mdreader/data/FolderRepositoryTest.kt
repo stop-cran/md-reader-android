@@ -7,9 +7,21 @@ import io.github.stopcran.mdreader.core.github.LinkResolver
 import io.github.stopcran.mdreader.core.github.LinkTarget
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -30,9 +42,11 @@ class FolderRepositoryTest {
     private var rootListing = """[{"name":"a.md","path":"a.md","type":"file"}]"""
     private var readmeStatus = 200
     private var offline = false
+    private var cancelRequest: ((String) -> Unit)? = null
     private val requests = mutableListOf<Pair<String, Map<String, String>>>()
     private val transport = HttpTransport { url, headers ->
         requests += url to headers
+        cancelRequest?.invoke(url)
         if (offline) throw IOException("Offline")
         when (url) {
             "$api/contents/docs?ref=main" ->
@@ -63,6 +77,138 @@ class FolderRepositoryTest {
         database.close()
         directory.listFiles()?.forEach { it.delete() }
         directory.delete()
+    }
+
+    @Test
+    fun `cancelling an in flight opening contents request terminates promptly`() = runBlocking {
+        cancelledTransfer(refresh = false)
+    }
+
+    @Test
+    fun `cancelling an in flight refresh README terminates without replacing the copy`() = runBlocking {
+        cancelledTransfer(refresh = true)
+    }
+
+    private suspend fun cancelledTransfer(refresh: Boolean) = coroutineScope {
+        val url = "https://github.com/o/r/tree/main/docs"
+        val saved = if (refresh) repository.open(url) else null
+        val record = saved?.let { database.documents().document(it.source.identity) }
+        listing = """[{"name":"README.md","path":"docs/README.md","type":"file"}]"""
+        requests.clear()
+        val stalledUrl = if (refresh) "https://raw.githubusercontent.com/o/r/main/docs/README.md"
+            else "$api/contents/docs?ref=main"
+        val started = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val stalled = object : HttpTransport {
+            override fun get(url: String, headers: Map<String, String>): HttpResult {
+                if (url == stalledUrl) {
+                    started.complete(Unit)
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+                return transport.get(url, headers)
+            }
+
+            override suspend fun getCancellable(url: String, headers: Map<String, String>): HttpResult {
+                if (url != stalledUrl) return transport.getCancellable(url, headers)
+                requests += url to headers
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    closed.complete(Unit)
+                }
+            }
+        }
+        val cancellable = DocumentRepository(database, directory, stalled, noResolver) { 2L }
+        val call = launch(Dispatchers.IO) {
+            if (saved == null) cancellable.open(url) else cancellable.refresh(saved)
+        }
+        try {
+            withTimeout(5_000) { started.await() }
+            call.cancel()
+            assertTrue("In-flight folder request did not terminate within 3 seconds",
+                withTimeoutOrNull(3_000) { call.join(); true } == true)
+            assertTrue("Cancelled transfer did not release its resource", closed.isCompleted)
+            assertEquals(if (refresh) listOf("$api/contents/docs?ref=main", stalledUrl) else listOf(stalledUrl),
+                requests.map { it.first })
+            if (saved == null) {
+                assertNull(cancellable.cached(url))
+            } else {
+                assertEquals(record, database.documents().document(saved.source.identity))
+                assertEquals(saved.text, requireNotNull(cancellable.cached(url)).text)
+            }
+        } finally {
+            release.countDown()
+            call.cancel()
+            withTimeout(5_000) { call.join() }
+        }
+    }
+
+    @Test
+    fun `cancelling root discovery issues no contents request or saved listing`() = runBlocking {
+        cancelledOpen("https://github.com/o/r", api, listOf(api))
+    }
+
+    @Test
+    fun `cancelling contents scanning issues no later candidate or README request`() = runBlocking {
+        listing = """[{"name":"README.md","path":"docs/README.md","type":"file"}]"""
+        val first = "$api/contents/docs?ref=main"
+        cancelledOpen("https://github.com/o/r/tree/main/docs", first, listOf(first))
+    }
+
+    @Test
+    fun `cancelling the opening README never publishes an incomplete listing`() = runBlocking {
+        listing = """[{"name":"README.md","path":"docs/README.md","type":"file"}]"""
+        val readme = "https://raw.githubusercontent.com/o/r/main/docs/README.md"
+        cancelledOpen("https://github.com/o/r/tree/main/docs", readme,
+            listOf("$api/contents/docs?ref=main", "$api/contents?ref=main%2Fdocs", readme))
+    }
+
+    @Test
+    fun `cancelling refresh contents skips README and retains saved bytes`() = runBlocking {
+        cancelledRefresh("$api/contents/docs?ref=main", listOf("$api/contents/docs?ref=main"))
+    }
+
+    @Test
+    fun `cancelling refresh README retains saved bytes and validators`() = runBlocking {
+        val readme = "https://raw.githubusercontent.com/o/r/main/docs/README.md"
+        cancelledRefresh(readme, listOf("$api/contents/docs?ref=main", readme))
+    }
+
+    private suspend fun cancelledOpen(url: String, cancelledUrl: String, expected: List<String>) {
+        coroutineScope {
+            val call = launch(Dispatchers.IO) {
+                cancelRequest = { if (it == cancelledUrl) coroutineContext.cancel() }
+                repository.open(url)
+            }
+            withTimeout(3_000) { call.join() }
+            assertTrue(call.isCancelled)
+        }
+        cancelRequest = null
+        assertEquals(expected, requests.map { it.first })
+        assertNull(repository.cached(url))
+        assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    private suspend fun cancelledRefresh(cancelledUrl: String, expected: List<String>) {
+        val url = "https://github.com/o/r/tree/main/docs"
+        val saved = repository.open(url)
+        val record = requireNotNull(database.documents().document(saved.source.identity))
+        listing = """[{"name":"README.md","path":"docs/README.md","type":"file"}]"""
+        requests.clear()
+        coroutineScope {
+            val call = launch(Dispatchers.IO) {
+                cancelRequest = { if (it == cancelledUrl) coroutineContext.cancel() }
+                repository.refresh(saved)
+            }
+            withTimeout(3_000) { call.join() }
+            assertTrue(call.isCancelled)
+        }
+        cancelRequest = null
+        assertEquals(expected, requests.map { it.first })
+        assertEquals(record, database.documents().document(saved.source.identity))
+        assertEquals(saved.text, requireNotNull(repository.cached(url)).text)
     }
 
     @Test
