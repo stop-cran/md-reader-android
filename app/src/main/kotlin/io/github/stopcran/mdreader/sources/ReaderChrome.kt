@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -82,7 +81,6 @@ import io.github.stopcran.mdreader.core.reading.ReadingPositions
 import io.github.stopcran.mdreader.reader.scrollToBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -96,8 +94,6 @@ private val HANDLE_WIDTH = 48.dp
 private val HANDLE_HEIGHT = 96.dp
 // Drawer list items before the first contents entry: the header and the Contents section header.
 private const val CONTENTS_FIRST_ITEM = 2
-// The current section is placed 1/CURRENT_SECTION_LIFT of the drawer height below its top.
-private const val CURRENT_SECTION_LIFT = 3f
 private data class ChromeContents(val document: MarkdownDocument? = null, val failed: Boolean = false)
 
 private fun parseContents(text: String, parse: (String) -> MarkdownDocument): ChromeContents = try {
@@ -300,33 +296,6 @@ private fun DrawerContents(
                 Text(recent.title, Modifier.fillMaxWidth())
             }
         }
-    }
-}
-
-/**
- * Index into the headings of the reader's current section: the section of its first visible block. At the end of a
- * scrolled document the final headings can never reach the top, so there the latest drawer jump target counts while
- * it is still visible, and otherwise the last visible block does.
- */
-private fun currentSection(document: MarkdownDocument, listState: LazyListState, jumped: Int?): Int? {
-    val atEnd = !listState.canScrollForward && listState.canScrollBackward
-    val block = if (atEnd) {
-        val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
-        jumped?.takeIf { it in visible } ?: visible.lastOrNull() ?: listState.firstVisibleItemIndex
-    } else {
-        listState.firstVisibleItemIndex
-    }
-    return document.headingIndexAt(block)
-}
-
-/** Scrolls [item] into full view, a third of the viewport below the top, unless it is already fully shown. */
-private suspend fun LazyListState.reveal(item: Int) {
-    val layout = snapshotFlow { layoutInfo }.first { it.totalItemsCount > item }
-    val shown = layout.visibleItemsInfo.firstOrNull { it.index == item }
-    if (shown == null || shown.offset < layout.viewportStartOffset ||
-        shown.offset + shown.size > layout.viewportEndOffset) {
-        scrollToItem(item)
-        scrollBy(-layout.viewportSize.height / CURRENT_SECTION_LIFT)
     }
 }
 
