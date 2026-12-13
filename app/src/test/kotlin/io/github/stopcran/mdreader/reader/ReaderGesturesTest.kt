@@ -92,6 +92,49 @@ class ReaderGesturesTest {
     }
 
     @Test
+    fun `tap on the right half of a middle link glyph opens it`() {
+        showText()
+        val results = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("text").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val box = results.single().getBoundingBox(1)
+        rule.onNodeWithTag("text").performTouchInput { down(Offset(box.left + box.width * 0.75f, box.center.y)); up() }
+        rule.runOnIdle { assertEquals(listOf("../next.md"), opened) }
+    }
+
+    @Test
+    fun `both halves of every link glyph hit it in LTR and RTL runs, and blank line ends do not`() {
+        var layout: TextLayoutResult? = null
+        // Line 0: an LTR link, a Hebrew (RTL) link, plain text and a link ending the line; line 1 starts with a link.
+        val text = "ab \u05D0\u05D1\u05D2 cd ef\ngh rest"
+        val links = listOf(MarkdownLink(0, 2, "ltr"), MarkdownLink(3, 6, "rtl"), MarkdownLink(10, 12, "end"),
+            MarkdownLink(13, 15, "next"))
+        rule.setContent {
+            MdReaderTheme {
+                androidx.compose.material3.Text(text, Modifier.fillMaxWidth(), onTextLayout = { layout = it })
+            }
+        }
+        rule.runOnIdle {
+            val result = requireNotNull(layout)
+            links.forEach { link ->
+                (link.start until link.end).forEach { glyph ->
+                    val box = result.getBoundingBox(glyph)
+                    listOf(0.25f, 0.75f).forEach { fraction ->
+                        val tap = Offset(box.left + box.width * fraction, box.center.y)
+                        assertEquals("glyph $glyph at $fraction", link.target, linkAt(tap, result, links)?.target)
+                    }
+                }
+            }
+            // Just either side of the boundary between the lines, inside the glyphs that meet there.
+            val end = result.getBoundingBox(11)
+            assertEquals("end", linkAt(Offset(end.center.x, result.getLineBottom(0) - 0.5f), result, links)?.target)
+            val next = result.getBoundingBox(13)
+            assertEquals("next", linkAt(Offset(next.center.x, result.getLineTop(1) + 0.5f), result, links)?.target)
+            // Blank space after the line-ending link is not part of it.
+            assertNull(linkAt(Offset(result.size.width - 1f, end.center.y), result, links))
+        }
+    }
+
+    @Test
     fun `hit testing does not treat trailing blank space as a link`() {
         var layout: TextLayoutResult? = null
         rule.setContent {
