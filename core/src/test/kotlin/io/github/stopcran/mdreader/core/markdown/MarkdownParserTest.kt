@@ -10,6 +10,15 @@ class MarkdownParserTest {
     private val parser = MarkdownParser()
 
     @Test
+    fun `current heading is the last heading at or above a block`() {
+        val document = parser.parse("Intro\n\n# One\n\nA\n\nB\n\n## Two\n\nC\n\n# Three")
+        assertEquals(listOf(1, 4, 6), document.headings.map { it.blockIndex })
+        assertEquals(listOf(null, 0, 0, 0, 1, 1, 2, 2), (0..7).map(document::headingIndexAt))
+        assertNull(parser.parse("Only text").headingIndexAt(0))
+        assertNull(parser.parse("").headingIndexAt(0))
+    }
+
+    @Test
     fun `GFM syntax retains styles links tasks tables and inert HTML`() {
         val source = """
             # *Hello* `world`

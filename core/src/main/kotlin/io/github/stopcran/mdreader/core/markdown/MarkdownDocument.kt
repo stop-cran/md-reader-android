@@ -50,6 +50,16 @@ data class MarkdownDocument(
     }
 
     /**
+     * Index into [headings] of the section containing [blockIndex]: the last heading at or above that block.
+     * Null when the block precedes the first heading or there are no headings.
+     */
+    fun headingIndexAt(blockIndex: Int): Int? {
+        val insertion = headings.binarySearch { it.blockIndex.compareTo(blockIndex) }
+        val index = if (insertion >= 0) insertion else -insertion - 2
+        return index.takeIf { it >= 0 }
+    }
+
+    /**
      * [fragment] excludes the leading `#`. It is percent-decoded once as UTF-8 (`+` stays literal) and must
      * equal a generated GitHub slug exactly. Empty, decoded-empty or malformed fragments match nothing.
      */

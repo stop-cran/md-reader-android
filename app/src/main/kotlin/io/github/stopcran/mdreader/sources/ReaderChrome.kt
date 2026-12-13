@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,24 +19,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -46,17 +56,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +88,7 @@ import io.github.stopcran.mdreader.core.reading.ReadingPositions
 import io.github.stopcran.mdreader.reader.scrollToBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -85,6 +100,10 @@ private const val PERCENT_SCALE = 100f
 private const val OFFSET_LIFT = 0.02f
 private val HANDLE_WIDTH = 48.dp
 private val HANDLE_HEIGHT = 96.dp
+// Drawer list items before the first contents entry: the header and the Contents section header.
+private const val CONTENTS_FIRST_ITEM = 2
+// The current section is placed 1/CURRENT_SECTION_LIFT of the drawer height below its top.
+private const val CURRENT_SECTION_LIFT = 3f
 private data class ChromeContents(val document: MarkdownDocument? = null, val failed: Boolean = false)
 
 @Composable
@@ -242,29 +261,28 @@ private fun DrawerContents(
     onJump: (BlockTarget) -> Unit,
 ) {
     val document = contents.document
+    val current by remember(document, listState) {
+        derivedStateOf { document?.headingIndexAt(listState.firstVisibleItemIndex) }
+    }
+    val drawerList = rememberLazyListState()
+    // Bring the current section into view once per opening (and per parsed text), with earlier entries above it.
+    LaunchedEffect(document) { current?.let { drawerList.reveal(it + CONTENTS_FIRST_ITEM) } }
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).testTag("reader-drawer"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        state = drawerList, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { DrawerHeader(state, onClose, onSources) }
         item {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close_menu)) }
-            Text(state.document?.source?.title.orEmpty(), style = MaterialTheme.typography.titleMedium)
-            SourceStatus(state)
-            OfflineDate(state)
-            TextButton(onClick = onSources) { Text(stringResource(R.string.sources)) }
-        }
-        item {
-            Text(stringResource(R.string.contents), style = MaterialTheme.typography.titleMedium)
+            SectionHeader(stringResource(R.string.contents))
             when {
                 contents.failed -> Text(stringResource(R.string.reader_failed))
                 document == null -> Text(stringResource(R.string.reader_loading))
                 document.headings.isEmpty() -> Text(stringResource(R.string.no_headings))
             }
         }
-        items(document?.headings.orEmpty(), key = { it.blockIndex }) { heading ->
-            TextButton(
+        itemsIndexed(document?.headings.orEmpty(), key = { _, heading -> heading.blockIndex }) { index, heading ->
+            ContentsEntry(heading.title, selected = index == current,
                 onClick = { onJump(BlockTarget(heading.blockIndex, 0f)) },
-                modifier = Modifier.padding(start = ((heading.level - 1) * 12).dp).fillMaxWidth()
-                    .testTag("toc-${heading.blockIndex}"),
-            ) { Text(heading.title, Modifier.fillMaxWidth()) }
+                modifier = Modifier.padding(start = ((heading.level - 1) * 12).dp)
+                    .testTag("toc-${heading.blockIndex}"))
         }
         item {
             HorizontalDivider()
@@ -273,19 +291,9 @@ private fun DrawerContents(
             }
         }
         item {
-            Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
-            ReaderTheme.entries.forEach { theme ->
-                SettingChoice(stringResource(when (theme) {
-                    ReaderTheme.SYSTEM -> R.string.theme_system
-                    ReaderTheme.LIGHT -> R.string.theme_light
-                    ReaderTheme.DARK -> R.string.theme_dark
-                }), settings.theme == theme) { onTheme(theme) }
-            }
-            Text(stringResource(R.string.paragraph_alignment), style = MaterialTheme.typography.titleMedium)
-            SettingChoice(stringResource(R.string.justified), settings.justify) { onJustify(true) }
-            SettingChoice(stringResource(R.string.left_aligned), !settings.justify) { onJustify(false) }
+            DisplaySettings(settings, onTheme, onJustify)
             HorizontalDivider()
-            Text(stringResource(R.string.recent_documents), style = MaterialTheme.typography.titleMedium)
+            SectionHeader(stringResource(R.string.recent_documents))
             TextButton(onClick = onSources) { Text(stringResource(R.string.open_sources)) }
             TextButton(onClick = onPick) { Text(stringResource(R.string.pick_document)) }
         }
@@ -297,11 +305,94 @@ private fun DrawerContents(
     }
 }
 
+/** Scrolls [item] into full view, a third of the viewport below the top, unless it is already fully shown. */
+private suspend fun LazyListState.reveal(item: Int) {
+    val layout = snapshotFlow { layoutInfo }.first { it.totalItemsCount > item }
+    val shown = layout.visibleItemsInfo.firstOrNull { it.index == item }
+    if (shown == null || shown.offset < layout.viewportStartOffset ||
+        shown.offset + shown.size > layout.viewportEndOffset) {
+        scrollToItem(item)
+        scrollBy(-layout.viewportSize.height / CURRENT_SECTION_LIFT)
+    }
+}
+
 @Composable
-private fun SettingChoice(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(label, Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .then(Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick))
-        .padding(12.dp))
+private fun DrawerHeader(state: SourcesState, onClose: () -> Unit, onSources: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(state.document?.source?.title.orEmpty(), Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge)
+        IconButton(onClick = onClose, modifier = Modifier.testTag("close-menu")) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close_menu))
+        }
+    }
+    SourceStatus(state)
+    OfflineDate(state)
+    TextButton(onClick = onSources) { Text(stringResource(R.string.sources)) }
+}
+
+@Composable
+private fun DisplaySettings(settings: ReaderSettings, onTheme: (ReaderTheme) -> Unit, onJustify: (Boolean) -> Unit) {
+    SectionHeader(stringResource(R.string.theme))
+    Column(Modifier.selectableGroup()) {
+        ReaderTheme.entries.forEach { theme ->
+            ChoiceRow(stringResource(when (theme) {
+                ReaderTheme.SYSTEM -> R.string.theme_system
+                ReaderTheme.LIGHT -> R.string.theme_light
+                ReaderTheme.DARK -> R.string.theme_dark
+            }), settings.theme == theme) { onTheme(theme) }
+        }
+    }
+    SectionHeader(stringResource(R.string.paragraph_alignment))
+    Column(Modifier.selectableGroup()) {
+        ChoiceRow(stringResource(R.string.justified), settings.justify) { onJustify(true) }
+        ChoiceRow(stringResource(R.string.left_aligned), !settings.justify) { onJustify(false) }
+    }
+}
+
+/** Material 3 drawer section header (Title small, on-surface-variant), exposed as a heading to TalkBack. */
+@Composable
+private fun SectionHeader(text: String) {
+    Text(text, Modifier.padding(top = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * Material 3 navigation-drawer-item styling for a contents entry: a rounded secondary-container indicator marks
+ * the current section. The 48 dp minimum height grows with wrapped titles at large font scales.
+ */
+@Composable
+private fun ContentsEntry(title: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        selected = selected, onClick = onClick,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    ) {
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * Material 3 radio-button row: the whole row is the touch target and carries the radio semantics, so the
+ * [RadioButton] itself takes no clicks. Place rows of one choice inside a `Modifier.selectableGroup()` parent.
+ */
+@Composable
+internal fun ChoiceRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 @Composable
@@ -316,7 +407,7 @@ private fun GoTo(document: MarkdownDocument, listState: LazyListState, onJump: (
     var line by rememberSaveable(document) { mutableStateOf(ReadingPositions.lineOf(document, target).toString()) }
     var percent by rememberSaveable(document) { mutableStateOf((fraction * PERCENT_SCALE).roundToInt().toString()) }
     LaunchedEffect(fraction) { slider = fraction }
-    Text(stringResource(R.string.go_to), style = MaterialTheme.typography.titleMedium)
+    SectionHeader(stringResource(R.string.go_to))
     Slider(value = slider, onValueChange = {
         slider = it
         percent = (it * PERCENT_SCALE).roundToInt().toString()

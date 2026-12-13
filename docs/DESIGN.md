@@ -289,7 +289,7 @@ reader. The visual marker is 4 by 48 dp. Only this bounded region requests syste
 exclusion, below Android's 200 dp vertical exclusion budget; the rest of both
 edges retains Back. The handle has no touch target; it exposes an accessibility
 click action named "Open reader menu"; the drawer provides a 48 dp minimum Close
-menu action. Material's drawer gestures are disabled while closed (no
+menu icon button (Material close icon, content description "Close menu", #75). Material's drawer gestures are disabled while closed (no
 full-width opening swipe) and enabled while it is open or opening, so scrim taps
 and swipes dismiss. Back closes the drawer, including during its opening
 animation, before the source screen's existing navigation handler can pop/close
@@ -298,7 +298,15 @@ document identity closes it. Physical-phone sizing/tuning remains #10.
 
 The scrollable drawer contains heading levels/TOC, slider, editable source line
 and percentage, System/Light/Dark theme, justified/left paragraph alignment,
-recents and URL/file actions. Drawer metadata is parsed off the main thread on
+recents and URL/file actions. Drawer styling follows Material 3 (#75): section
+headers use Title small in on-surface-variant with heading semantics; Theme and
+Paragraph alignment are radio groups of 56 dp rows whose whole row is the
+selectable radio target (the reusable `ChoiceRow`); the contents entry of the
+current section — the last heading at or above the reader's first visible block
+(`MarkdownDocument.headingIndexAt`) — gets a navigation-drawer-item style
+secondary-container indicator and, when not fully visible on opening, is
+scrolled to a third of the drawer height. Contents entries are a custom surface
+with a 48 dp minimum height that grows with wrapped titles at large font scales. Drawer metadata is parsed off the main thread on
 first drawer use and cached per document text, so reopening does not re-parse;
 a text change cancels the pending parse coroutine. The parser itself is not
 interruptible: superseded parses run to completion on the background dispatcher

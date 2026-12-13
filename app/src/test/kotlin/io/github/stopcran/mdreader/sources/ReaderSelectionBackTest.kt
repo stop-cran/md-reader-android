@@ -99,7 +99,7 @@ class ReaderSelectionBackTest {
         select()
         rule.onNodeWithContentDescription("Open reader menu").performSemanticsAction(SemanticsActions.OnClick)
         rule.runOnIdle { dispatcher!!.onBackPressed() }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         rule.runOnIdle { assertEquals(0, backs) }
         backClearsSelection()
         assertClearedThenBackNavigates()
