@@ -4,6 +4,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import io.github.stopcran.mdreader.core.GitHubLocation
 import io.github.stopcran.mdreader.core.GitHubRefResolver
+import io.github.stopcran.mdreader.core.github.LinkResolver
+import io.github.stopcran.mdreader.core.github.LinkTarget
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -13,6 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -74,6 +77,39 @@ class DocumentRepositoryTest {
         assertEquals("# Saved", recreated.open("https://raw.githubusercontent.com/O/R/main/readme.md").text)
         assertThrows(IOException::class.java) { recreated.refresh(saved) }
         assertEquals("# Saved", recreated.open(url).text)
+    }
+
+    @Test
+    fun `following a relative link on a slash ref uses one API request`() {
+        val api = "https://api.github.com/repos/o/r"
+        val raw = "https://raw.githubusercontent.com/o/r"
+        val ref = "feature%2Freader"
+        val contents = "$api/contents/next.md?ref=$ref"
+        val download = "$raw/$ref/next.md"
+        val requested = mutableListOf<String>()
+        val githubTransport = HttpTransport { url, _ ->
+            requested += url
+            when (url) {
+                "$api/commits/$ref" -> HttpResult(200, "{}".toByteArray(), "application/json", null, null)
+                "$api/contents/guide.md?ref=$ref", contents ->
+                    HttpResult(200, """{"type":"file"}""".toByteArray(), "application/json", null, null)
+                "$raw/$ref/guide.md", download -> response
+                else -> error("Unexpected request: $url")
+            }
+        }
+        val githubRepository = DocumentRepository(database, directory, githubTransport,
+            PublicGitHubResolver(githubTransport)) { now }
+        val base = githubRepository.open("https://github.com/o/r/blob/$ref/guide.md")
+        requested.clear()
+
+        val link = LinkResolver.resolve(base.source.identity, "next.md#section") as LinkTarget.Internal
+        val opened = githubRepository.open(link.url)
+
+        assertEquals("github:o/r/$ref/next.md", opened.source.identity)
+        assertEquals("section", opened.source.fragment)
+        assertEquals("# Saved", opened.text)
+        assertNull(githubRepository.cached("https://github.com/o/r/blob/feature/reader/next.md"))
+        assertEquals(listOf(contents, download), requested)
     }
 
     @Test

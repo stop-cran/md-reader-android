@@ -6,17 +6,22 @@ import org.junit.Test
 
 class PublicGitHubResolverTest {
     @Test
-    fun `resolves slash ref by verified commit and file responses`() {
+    fun `checks each legal split once and resolves the only file`() {
+        val api = "https://api.github.com/repos/o/r"
+        val file = "$api/contents/readme.md?ref=feature%2Freader"
+        val requested = mutableListOf<String>()
         val resolver = PublicGitHubResolver(HttpTransport { url, _ ->
-            when {
-                url.endsWith("/commits/feature%2Freader") -> result(200, "{}")
-                url.endsWith("/contents/readme.md?ref=feature%2Freader") -> result(200, """{"type":"file"}""")
+            requested += url
+            when (url) {
+                "$api/commits/feature%2Freader" -> result(200, "{}")
+                file -> result(200, """{"type":"file"}""")
                 else -> result(404, "")
             }
         })
         val location = resolver.resolve("o", "r", listOf("feature", "reader", "readme.md"))
         assertEquals("feature/reader", location.ref)
         assertEquals("readme.md", location.path)
+        assertEquals(listOf("$api/contents/reader/readme.md?ref=feature", file), requested)
     }
 
     @Test
@@ -30,6 +35,30 @@ class PublicGitHubResolverTest {
         val rateLimited = PublicGitHubResolver(HttpTransport { _, _ -> result(403, "") })
         assertThrows(IllegalArgumentException::class.java) {
             rateLimited.resolve("o", "r", listOf("main", "readme.md"))
+        }
+    }
+
+    @Test
+    fun `missing refs and paths and non-file contents are not matches`() {
+        listOf(result(404, ""), result(422, ""), result(200, "[]"),
+            result(200, """{"type":"symlink"}""")).forEach { response ->
+            val resolver = PublicGitHubResolver(HttpTransport { _, _ -> response })
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                resolver.resolve("o", "r", listOf("main", "readme.md"))
+            }
+            assertEquals("GitHub document or ref not found", failure.message)
+        }
+    }
+
+    @Test
+    fun `a later split failure cannot make the first match appear unique`() {
+        listOf(403, 429, 500).forEach { status ->
+            val resolver = PublicGitHubResolver(HttpTransport { url, _ ->
+                if (url.endsWith("?ref=a")) result(200, """{"type":"file"}""") else result(status, "")
+            })
+            assertThrows(IllegalArgumentException::class.java) {
+                resolver.resolve("o", "r", listOf("a", "b", "readme.md"))
+            }
         }
     }
 
