@@ -92,6 +92,31 @@ class ReaderChromeRegressionTest {
     }
 
     @Test
+    fun `rightward swipe starting on a link inside the handle opens the drawer without following`() {
+        val source = DocumentSource("web:handle-link-swipe", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val label = "linked words ".repeat(300).trim()
+        val followed = mutableListOf<String>()
+        rule.setContent {
+            MdReaderTheme {
+                SourcesScreen(SourcesState(document = OpenDocument(source,
+                    "[$label](https://example.com/next.md)", 0L, true)),
+                    {}, {}, {}, { followed += it }, {}, {})
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        val point = glyphInsideHandle(label)
+        rule.onRoot().performTouchInput {
+            down(point)
+            moveTo(point + Offset(120f, 0f), delayMillis = 50)
+            up()
+        }
+        rule.mainClock.advanceTimeBy(800)
+        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.runOnIdle { assertTrue("A claimed swipe must not follow the link", followed.isEmpty()) }
+    }
+
+    @Test
     fun `a new opening token or document identity closes an open drawer`() {
         val source = DocumentSource("web:first", "https://example.com/first.md",
             "https://example.com/first.md", null, "first.md")
