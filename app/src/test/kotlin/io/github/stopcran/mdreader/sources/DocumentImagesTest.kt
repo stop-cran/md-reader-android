@@ -269,6 +269,7 @@ class DocumentImagesTest {
         val bytes = png()
         val retryStarted = CompletableDeferred<Unit>()
         val releaseRetry = CompletableDeferred<Unit>()
+        val retryReleased = CompletableDeferred<Unit>()
         val downloads = AtomicInteger()
         val transport = object : HttpTransport {
             override fun get(url: String, headers: Map<String, String>): HttpResult {
@@ -281,6 +282,7 @@ class DocumentImagesTest {
                     retryStarted.complete(Unit)
                     // Finish the old response only after the replacement has published its own state.
                     withContext(NonCancellable) { withTimeout(10_000) { releaseRetry.await() } }
+                    retryReleased.complete(Unit)
                 }
                 return get(url, headers)
             }
@@ -311,11 +313,18 @@ class DocumentImagesTest {
                 loader.open(document, refresh = true)
                 assertEquals(listOf(first.copy(loading = true)), updates)
                 withTimeout(10_000) { done.await() }
+                for (state in updates) {
+                    assertEquals(state.toString(), first.total, state.total)
+                    assertEquals(state.toString(), setOf("image.png"), state.files.keys)
+                    assertEquals(state.toString(), mapOf("missing.png" to "offline"), state.failures)
+                }
+                assertTrue("The replacement retry did not finish", !updates.last().loading)
             }
             assertTrue("The in-flight retry was not cancelled", retry.isCancelled)
             val replacementUpdates = updates.toList()
 
             releaseRetry.complete(Unit)
+            withTimeout(10_000) { retryReleased.await() }
             withTimeout(10_000) { retry.join() }
 
             assertEquals("Cancelled retry published a late state", replacementUpdates, updates)
