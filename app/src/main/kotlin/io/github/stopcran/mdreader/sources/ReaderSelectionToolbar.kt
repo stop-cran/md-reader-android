@@ -7,10 +7,13 @@ import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,8 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
+import kotlinx.coroutines.awaitCancellation
 
-internal class ReaderSelectionToolbar(private val delegate: TextContextMenuProvider) : TextContextMenuProvider {
+internal class ReaderSelectionToolbar : TextContextMenuProvider {
+    /** Shows the toolbar: the platform provider, unless an ancestor supplied another. */
+    var delegate: TextContextMenuProvider? = null
+
     private var dataProvider by mutableStateOf<TextContextMenuDataProvider?>(null)
 
     /** Resolves the reader list item holding the selection while its toolbar is visible. */
@@ -45,7 +52,7 @@ internal class ReaderSelectionToolbar(private val delegate: TextContextMenuProvi
         if (item == null) item = locate?.invoke(dataProvider)
         showing = true
         try {
-            delegate.showTextContextMenu(dataProvider)
+            delegate?.showTextContextMenu(dataProvider) ?: awaitCancellation()
         } finally {
             showing = false
         }
@@ -120,7 +127,24 @@ internal fun SelectableReading(
 ) {
     val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DismissSelectionScrolledAway(selection, listState, viewport)
-    CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides selection) {
-        Box(Modifier.onGloballyPositioned { viewport[0] = it }) { content() }
+    WithToolbarProvider { platform ->
+        SideEffect { selection?.delegate = platform }
+        CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides selection) {
+            Box(Modifier.onGloballyPositioned { viewport[0] = it }) { content() }
+        }
+    }
+}
+
+/**
+ * Foundation installs its platform toolbar provider inside each `SelectionContainer` (internal API), so the app
+ * level sees none. An outer container with selection disabled hosts one here for the reader to wrap (#36).
+ */
+@Composable
+private fun WithToolbarProvider(content: @Composable (TextContextMenuProvider?) -> Unit) {
+    val outer = LocalTextContextMenuToolbarProvider.current
+    if (outer != null) {
+        content(outer)
+    } else {
+        SelectionContainer { DisableSelection { content(LocalTextContextMenuToolbarProvider.current) } }
     }
 }

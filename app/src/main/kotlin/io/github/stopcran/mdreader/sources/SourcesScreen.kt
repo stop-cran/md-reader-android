@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -148,16 +147,13 @@ internal fun SourceStatus(state: SourcesState) {
 
 /** Back clears a visible reader selection before navigating; returns the reader's selection observer (#36). */
 @Composable
-private fun rememberSelectionAwareBack(state: SourcesState, onBack: () -> Boolean): ReaderSelectionToolbar? {
+private fun rememberSelectionAwareBack(state: SourcesState, onBack: () -> Boolean): ReaderSelectionToolbar {
     val focusManager = LocalFocusManager.current
-    val toolbar = LocalTextContextMenuToolbarProvider.current
-    val selection = remember(toolbar, state.document?.source?.identity, state.openingToken) {
-        toolbar?.let { ReaderSelectionToolbar(it) }
-    }
+    val selection = remember(state.document?.source?.identity, state.openingToken) { ReaderSelectionToolbar() }
     // The drawer remains above this callback; selection dismisses before any durable navigation.
     // A selection whose block is out of view (e.g. a scroll hid its toolbar first) never swallows Back.
     ForwardingBackHandler(enabled = state.document != null || state.loading) {
-        if (selection?.hasSelection() == true) {
+        if (selection.hasSelection()) {
             val offscreen = selection.offscreen()
             focusManager.clearFocus()
             if (offscreen) onBack() else true

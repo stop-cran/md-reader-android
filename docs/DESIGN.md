@@ -195,7 +195,13 @@ selection whose block is out of view is cleared and the same Back navigates, so
 an invisible selection never takes an extra Back.
 `TextContextMenuProvider`, its composition local and `TextContextMenuKeys` are
 public, non-experimental APIs in the pinned Compose Foundation 1.11.4; only reader
-text is wrapped, leaving drawer and source-entry text fields unchanged. No
+text is wrapped, leaving drawer and source-entry text fields unchanged. The
+composition local is null at app level in production: foundation installs its
+platform toolbar provider inside each `SelectionContainer` through internal API.
+When no ancestor provides one, the reader hosts it with an outer
+`SelectionContainer { DisableSelection { … } }` and wraps that, so the platform
+toolbar (Copy, Select all, text processing) is unchanged. Tests must cover this
+production path without injecting a provider. No
 navigation/checkpoint writes occur for selection dismissal. (#36)
 Back while a load or in-document link push is pending (including an initial load
 from home) cancels it instead of popping and re-persists the displayed stack; a
