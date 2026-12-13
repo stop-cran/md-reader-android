@@ -115,6 +115,7 @@ the only evidence.
 - Later effect (later_effect): unknown; no subsequent use of the new route yet.
   - 2026-12-12, #23 triage: the `coordinator` skill appeared and loaded in the Desktop session at `47376343943dfafa75577022cab082d9ba44eadf`. The [#19 reflection][ref-19] and the [#5 issue back-link](https://github.com/stop-cran/md-reader-android/issues/5#issuecomment-7651138764) show the reflection and recording route in use. The end-to-end reflection-to-archive outcome and effect on delivery remain unknown; this session did not observe archival.
   - 2026-12-12, #23 guidance edit (review contract, `pr-workflow` step 5): the substantive-guidance two-review route is being used for this batch's pre-publication review; its outcome will be recorded on #23. Effect on delivery still unknown.
+  - 2026-12-13, #68: the coordinator step 4 sentence against a machine-wide limit without evidence and owner approval, which this entry's evidence called author inference, is replaced by owner-approved host limits (L-049). Effect unknown.
 
 ### L-003 Tie PR-body evidence to the reviewed SHA (2026-12-12)
 - Skill/file: `docs/review-agents.md`, Handoff.
@@ -145,6 +146,7 @@ the only evidence.
 - Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
 - Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Delta review, linked from `pr-workflow` step 5. A direct-facet exception is separate (L-006).
 - Later effect (later_effect): unknown; no use of a revised procedure.
+  - 2026-12-13, #68: the coordinator reports that PRs #57, #59, #63 and #58 landed after rebases by carrying earlier gate and review results forward under range-diff, compare-diff and CI checks, as the [#43 reflection][ref-43-reflection] proposed. This session did not recheck the per-PR evidence. #68 adds those conditions to Delta review (L-050).
 
 ### L-006 Do not infer a direct-review exception from a narrow delta (2026-12-12)
 - Skill/file: `docs/review-agents.md`, Rules for every profile.
@@ -165,6 +167,7 @@ the only evidence.
 - Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
 - Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Reviewer-session probes, limited to steps supported by observed runs.
 - Later effect (later_effect): unknown; no later probe under the proposed guidance.
+  - 2026-12-13, #68: in coordinated work, probes now need a grant for every Gradle run, not only for an emulator or full gate, under the host limits and invocation in coordinator step 4 (L-049). Effect unknown.
 
 ### L-008 Explain comment-only review without changing identity (2026-12-12)
 - Skill/file: `pr-workflow`, step 5.4.
@@ -258,6 +261,7 @@ the only evidence.
 - Owner decision: pending — drafted for owner approval in this #23 batch; the cited decisions are individual cases, not approval of the policy; [#23][batch].
 - Outcome: not applied (pending owner approval) — drafted in this file, Triage and follow-up (owner-decision bullet).
 - Later effect (later_effect): unknown; no use of a revised policy.
+  - 2026-12-13, #68: recurrence in a new form. Per the coordinator, the owner's merge approvals for PR #59 and PR #63 existed only in the coordinator's conversation and were lost after context summarization, which raised a false breach alarm. The policy covers decisions cited by a child; it did not require recording merge approvals on the PR. #68 adds that record and a pre-merge check (L-047). Not rechecked here against the coordinator's transcript.
 
 ### L-017 Do not move an approved head without a new request (2026-12-12)
 - Skill/file: `pr-workflow`, push and post-approval handling.
@@ -268,6 +272,7 @@ the only evidence.
 - Owner decision: pending — drafted for owner approval in this #23 batch; prior SHA-specific approvals do not authorize the policy; [#23][batch].
 - Outcome: not applied (pending owner approval) — drafted in `pr-workflow` step 5 (post-approval pushes) and `docs/review-agents.md` Delta review (one SHA per review or approval).
 - Later effect (later_effect): unknown; no post-approval push under the proposed rule.
+  - 2026-12-13, #68: reviews and gate results, but not approvals, may now carry to a rebased head under the rebase-only carry-forward conditions in Delta review (L-050); an owner merge approval still names one head (L-047). Effect unknown.
 
 ### L-018 Validate at the decoded-input and publication boundaries (2026-12-12)
 - Skill/file: `kotlin-compose.instructions.md`, scoped Kotlin author guidance; `core.instructions.md`, `content-safety-review` and `offline-network-review` can link instead of copying.
@@ -566,6 +571,76 @@ the only evidence.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch. L-040's own correction stays with #30.
 - Later effect (later_effect): unknown; no closeout has used the new check.
 
+### L-047 Record owner merge approvals on the PR (2026-12-13)
+- Skill/file: `pr-workflow`, Merge and clean up (maintained rule); `coordinator`, Arrange review and landing (link).
+- Observed: per the coordinator's report in the [#68 body][issue-68], the owner's real merge approvals for PR #59 and PR #63 lived only in the coordinator's conversation; after context summarization the coordinator lost them and raised a false breach alarm. Reported, not rechecked in a transcript.
+- Expected: an approval survives summarization and can be checked against the exact PR and head before merge.
+- Proposed: classification — missing recurring guidance (L-016 covers decisions cited by children, not merge approvals). When a merge needs the owner's approval, whoever receives it records it on the PR at once as an owner-decision comment quoting it and naming the full head SHA; before merging, check that comment for the current head, do not merge without it, and pin the merge with `--match-head-commit`.
+- Evidence: [#68 body][issue-68], item 1; L-016.
+- Owner decision: accepted — stop-cran selected all seven #68 items in a Desktop form that the coordinator received directly and recorded at [#68 decision][issue-68-owner]. The final wording is subject to the two reviews and the owner's merge decision.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
+- Later effect (later_effect): unknown; no merge has used the new check.
+
+### L-048 Route child questions through the coordinator first (2026-12-13)
+- Skill/file: `coordinator`, Start one child per issue and Check plans and blockers.
+- Observed: per the [#68 body][issue-68], five children were blocked on `ask_user` at once with questions the coordinator could answer. The previous step 3 allowed `answer_session_input` only "from confirmed requirements", otherwise relay to the owner.
+- Expected: questions within the issue's acceptance and the owner's batch request are answered by the coordinator; only genuine owner decisions reach the owner, grouped.
+- Proposed: classification — rule obstructs good work. Kickoffs tell children to send scope and plan questions to the coordinator first; the coordinator answers within that authority and groups owner decisions (product behavior, scope trade-offs) for the owner; `relay_session_input` remains for pending questions it cannot answer.
+- Evidence: [#68 body][issue-68], item 2.
+- Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
+- Later effect (later_effect): unknown; no kickoff has used the new instruction.
+
+### L-049 Owner-approved host limits and coordinator Gradle conventions (2026-12-13)
+- Skill/file: `coordinator`, Coordinate resources (maintained rule); `pr-workflow` step 4, `android-emulator` build line and `docs/review-agents.md` probes link to it.
+- Observed: per the [#68 body][issue-68], host free memory fell to about 1.0 GiB with the emulator up and to about 1.4 GiB during one full gate. Values reported by the coordinator, not re-measured here. A full gate run under JBR 25 instead of the inherited JDK 17 failed `HttpTransportTest` as an environment error, and one session's `gradlew --stop` killed other sessions' builds because daemons are shared across worktrees ([#23 author reflection][ref-23-jdk], [#23 coordinator reflection][ref-23-stop]).
+- Expected: parallel sessions keep the host responsive without each run negotiating limits anew.
+- Proposed: classification — missing recurring guidance; the evidence and owner approval that step 4 required for a limit now exist. Owner-approved limits on the owner's shared Windows workstation: at most 2 concurrent Gradle runs, at most 1 full gate, no full gate while an emulator runs. Coordinator conventions from the #68 kickoff: every Gradle run by a coordinated session or its reviewer needs an explicit "granted now", requested by message naming the tasks (a reviewer through its child); a session outside coordinated work follows the limits and invocation and checks `get_sessions_status` first; run Gradle with `--no-daemon "-Dorg.gradle.jvmargs=-Xmx2g"` and the inherited JDK 17, never set `JAVA_HOME`, never run `gradlew --stop`. The override drops `-Dfile.encoding=UTF-8` from `gradle.properties`; adding it back is unrun, so it is a follow-up on #68 ([PR #71 Review B][pr71-review-b] item 7; [follow-up][issue-68-encoding]). No free-memory threshold is set. Supersedes L-013's "no machine-wide limit"; L-013's record belongs to #38 and is not edited here.
+- Evidence: [#68 body][issue-68], item 3; [#23 author reflection][ref-23-jdk]; [#23 coordinator reflection][ref-23-stop]; L-013. The owner's form text for item 3 lists only the three limits; the per-run grant and the invocation are the coordinator's conventions, scoped to coordinated work by the coordinator on PR #71.
+- Owner decision: accepted for the three limits — see L-047; [#68 decision][issue-68-owner]. The per-run grant and invocation are coordinator conventions, not an owner decision; the owner's merge decision on PR #71 covers their wording.
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
+- Later effect (later_effect): unknown; the coordinator reports using these limits before this change, but no run has used the written rule.
+
+### L-050 Carry results forward only across a pure rebase (2026-12-13)
+- Skill/file: `docs/review-agents.md`, Delta review (maintained rule); `coordinator` step 5 and `pr-workflow` step 5 link to it.
+- Observed: PRs #57, #59, #63 and #58 landed after rebases onto newer `main` with earlier gate and review results carried forward, as proposed in the [#43 author reflection][ref-43-reflection]. Delta review said only that an incomparable rebase needs a full review.
+- Expected: a rebase that changes nothing keeps its results; any other change reruns the gate and gets a delta review.
+- Proposed: classification — missing recurring guidance. Carry forward only when `git range-diff` shows every commit as `=`, the PR diff against the new base is byte-identical to that against the old base, the base change touches none of the PR's files or the requirements, design and guidance files it must follow, and required CI is green on the new head. The author records these checks on the PR in a carry-forward note; no new reviewer note is needed, since owner item 4 carries reviews across a qualifying rebase (wording from the coordinator's input on PR #71). The file-overlap condition goes beyond the owner's form text; PR #63's owner-decision comment used it in practice ([PR #71 Review B][pr71-review-b] item 1). Owner merge approval is not carried forward (L-047).
+- Evidence: [#43 reflection][ref-43-reflection]; [#68 body][issue-68], item 4; [#68 decision][issue-68-owner], item 4; L-005, L-017.
+- Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
+- Later effect (later_effect): unknown; no rebase has used the written conditions.
+
+### L-051 Children archive their own reviewer sessions at closeout (2026-12-13)
+- Skill/file: `pr-workflow`, Merge and clean up (maintained rule); `coordinator`, Close honestly (check).
+- Observed: per the [#68 body][issue-68], idle reviewer sessions remain (567813b1, da112337, 749f1552, 463b6698 and the #23 review sessions); the coordinator cannot archive sessions a child created. Session states were not rechecked here. Conversely, the [#30 reflection][ref-30-reflection] reports a reviewer archived before the base moved, so its rebase-only head had no reviewer confirmation.
+- Expected: no finished reviewer session outlives its creator's closeout without a stated reason, and none is archived while the PR may still need it.
+- Proposed: classification — existing instruction not followed (step 6 already says whoever started a reviewer archives it), so add a compliance check: the child archives its reviewers at its closeout after the PR merges or closes, not when the review is posted, and its closeout report lists each as archived or kept with the reason; the coordinator checks that report before archiving the child. L-044 (owned by #38) is not edited here.
+- Evidence: [#68 body][issue-68], item 5; [#30 reflection][ref-30-reflection]; L-044.
+- Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
+- Later effect (later_effect): unknown; no closeout has used the new report item.
+
+### L-052 Time-box emulator windows when work is queued (2026-12-13)
+- Skill/file: `coordinator`, Coordinate resources.
+- Observed: per the [#68 body][issue-68], #46's emulator window ran about 26 minutes while #53's full gate waited.
+- Expected: queued work is not held indefinitely by an open-ended window.
+- Proposed: classification — missing recurring guidance. When work is queued behind an emulator window, the coordinator checks in after about 20 minutes and asks the child to wrap up or justify an extension. Not a hard kill: shutdown stays with the owning child.
+- Evidence: [#68 body][issue-68], item 6.
+- Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
+- Later effect (later_effect): unknown; no window has used the check-in.
+
+### L-053 Keep lesson-outcome reconciliation on the guidance track (2026-12-13)
+- Skill/file: `coordinator`, Guidance track.
+- Observed: #30, a docs issue, accumulated L-040, L-041 and #16 reconciliation items; the coordinator [moved them to #38][issue-38-move].
+- Expected: lesson records change only through the guidance track's review, on its open issue.
+- Proposed: classification — missing guidance. Reconciliation items for `docs/skill-lessons.md` go on the open guidance-track issue that owns lesson reconciliation (currently #38), not on unrelated docs or product issues.
+- Evidence: [#38 comment][issue-38-move]; [#68 body][issue-68], item 7.
+- Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
+- Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
+- Later effect (later_effect): unknown; no new reconciliation item has been filed under the rule.
+
 [batch]: https://github.com/stop-cran/md-reader-android/issues/23
 [ref-19]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7648523981
 [ref-24-review]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7650888040
@@ -604,3 +679,12 @@ the only evidence.
 [ref-6-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7653174797
 [ref-25-reflection]: https://github.com/stop-cran/md-reader-android/issues/25#issuecomment-7655014939
 [pr31]: https://github.com/stop-cran/md-reader-android/pull/31
+[issue-68]: https://github.com/stop-cran/md-reader-android/issues/68
+[issue-68-owner]: https://github.com/stop-cran/md-reader-android/issues/68#issuecomment-7674507317
+[ref-30-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7674424112
+[pr71-review-b]: https://github.com/stop-cran/md-reader-android/pull/71#pullrequestreview-6320468017
+[issue-68-encoding]: https://github.com/stop-cran/md-reader-android/issues/68#issuecomment-7674739124
+[ref-23-jdk]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7667363153
+[ref-23-stop]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7673382779
+[ref-43-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7673545923
+[issue-38-move]: https://github.com/stop-cran/md-reader-android/issues/38#issuecomment-7674132116

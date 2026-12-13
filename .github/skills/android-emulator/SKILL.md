@@ -5,7 +5,8 @@ description: Use when running, inspecting or screenshotting MD Reader on an Andr
 
 # Android emulator and device workflow (Windows, PowerShell)
 
-Build debug with `.\gradlew.bat assembleDebug`; APK:
+Build debug with `.\gradlew.bat assembleDebug` (on this host, with the grant,
+limits and flags in [coordinator](../coordinator/SKILL.md) step 4, #68); APK:
 `app\build\outputs\apk\debug\app-debug.apk`. Do not use `installDebug`: it can
 target an emulator another session owns. Install only with
 `adb -s $s install -r <apk>` after the ownership check below passes for `$s`.

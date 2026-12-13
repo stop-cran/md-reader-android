@@ -44,7 +44,8 @@ potentially blocking unverified findings before calling a round complete.
 Substantive fixes get delta reviews of the new exact head from two independent
 reviewers (the original reviewer sessions may be reused), covering the prior
 snapshot and the changes it touches; do not claim an older review covers a new
-SHA. Record the owner's explicit approval of the final substantive changes
+SHA, except under [rebase-only carry-forward](#delta-review). Record the
+owner's explicit approval of the final substantive changes
 before merge. An issue may require approval before publication too: in that case
 review the signed branch snapshot before opening a PR, record reports and
 adjudication on the issue, then carry them onto the PR.
@@ -64,7 +65,7 @@ behavioral change described as "wording" is not an exception.
 
 ## Reviewer-session probes
 
-Profiles stay read-only. The reviewer session may test a plausible finding with a bounded probe before posting it: session scratch or a detached temporary worktree at the reviewed SHA outside the author's checkout, local SDK settings, a targeted test or isolated harness only, after checking free RAM and other sessions' Gradle/emulator activity. No emulator or full gate unless the coordinator grants it. Record input, command, result and what the probe cannot establish; remove only the reviewer's own scratch. Mark an untested finding "hypothesis, not run". (#23, L-007)
+Profiles stay read-only. The reviewer session may test a plausible finding with a bounded probe before posting it: session scratch or a detached temporary worktree at the reviewed SHA outside the author's checkout, local SDK settings, a targeted test or isolated harness only, after checking free RAM and other sessions' Gradle/emulator activity. Every Gradle run, emulator or full gate follows the host limits and invocation in [coordinator](../.github/skills/coordinator/SKILL.md) step 4; in coordinated work it also needs the grant there, which the reviewer requests through the session that started it (#68). Record input, command, result and what the probe cannot establish; remove only the reviewer's own scratch. Mark an untested finding "hypothesis, not run". (#23, L-007)
 
 ## Rules for every profile
 
@@ -89,4 +90,6 @@ The reviewer session posts the consolidated report (with `Reviewed: <sha>`) on t
 
 ## Delta review
 
-A review or approval covers one SHA. When the head changes after review, the author requests a delta review naming the prior review link and both SHAs. The reviewer inspects `git diff <prior>..<new>` plus any change in base, acceptance or the PR-body evidence, re-runs every routed profile the delta touches, and rechecks open findings. If continuity with the prior review cannot be established (for example a rebase that cannot be compared), request a full review. A docs-only delta that changes no behavior may get a confirmation note naming what was checked and the new `Reviewed:` SHA; this never replaces routed review or the substantive-guidance contract above. (#23, L-005)
+A review or approval covers one SHA; the only exception is rebase-only carry-forward below, which never extends an approval. When the head changes after review, the author requests a delta review naming the prior review link and both SHAs. The reviewer inspects `git diff <prior>..<new>` plus any change in base, acceptance or the PR-body evidence, re-runs every routed profile the delta touches, and rechecks open findings. If continuity with the prior review cannot be established (for example a rebase that cannot be compared), request a full review. A docs-only delta that changes no behavior may get a confirmation note naming what was checked and the new `Reviewed:` SHA; this never replaces routed review or the substantive-guidance contract above. (#23, L-005)
+
+**Rebase-only carry-forward.** Earlier full-gate results and reviews remain valid for a head that only rebases the reviewed one onto newer `main` when all four hold: (a) `git range-diff <old-base>..<old-head> <new-base>..<new-head>` shows every commit as `=`; (b) the PR's diff against its new base is byte-identical to its diff against the old base (for example, the per-file `patch` fields of the GitHub compare API for `<old-base>...<old-head>` and `<new-base>...<new-head>`); (c) no file changed in `<old-base>..<new-base>` is one the PR changes, `docs/REQUIREMENTS.md`, `docs/DESIGN.md`, `docs/review-agents.md` or under `.github/`; (d) required CI is green on the new head. The author records a carry-forward note on the PR naming both bases and heads and the output or link for each check; no new reviewer note is needed. Otherwise rerun the full gate and request a delta review of the new head. Carry-forward does not extend an owner merge approval to the new head; see [pr-workflow](../.github/skills/pr-workflow/SKILL.md) step 6. (#68)
