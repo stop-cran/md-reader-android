@@ -120,6 +120,17 @@ class ReaderMenuStyleTest {
         rule.waitUntil(5000) { rule.onAllNodesWithTag("toc-${last.blockIndex}").fetchSemanticsNodes().isNotEmpty() }
         assertUnclipped(rule.onNodeWithTag("toc-${last.blockIndex}").assertIsSelected())
         rule.onNodeWithTag("toc-${parsed.headings[parsed.headings.size - 2].blockIndex}").assertIsNotSelected()
+
+        // Another section on the final screen stays current after a jump to it, not the last one.
+        val penultimate = parsed.headings[parsed.headings.size - 2]
+        rule.onNodeWithTag("toc-${penultimate.blockIndex}").performClick()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
+        openMenu()
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithTag("toc-${penultimate.blockIndex}").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("toc-${penultimate.blockIndex}").assertIsSelected()
+        rule.onNodeWithTag("toc-${last.blockIndex}").assertIsNotSelected()
     }
 
     private fun openMenu() {

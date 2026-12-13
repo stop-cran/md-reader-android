@@ -301,10 +301,12 @@ and percentage, System/Light/Dark theme, justified/left paragraph alignment,
 recents and URL/file actions. Drawer styling follows Material 3 (#75): section
 headers use Title small in on-surface-variant with heading semantics; Theme and
 Paragraph alignment are radio groups of 56 dp rows whose whole row is the
-selectable radio target (the reusable `ChoiceRow` in `DrawerItems.kt`); the contents entry of the
-current section — the last heading at or above the reader's first visible block
-(`MarkdownDocument.headingIndexAt`), or above its last visible block once a
-scrolled document reaches its end, so the final sections can be current — gets a navigation-drawer-item style
+selectable radio target (the reusable `ChoiceRow` in `DrawerItems.kt`). The
+current section is the last heading at or above the reader's first visible block
+(`MarkdownDocument.headingIndexAt`). At the end of a scrolled document the final
+headings can never reach the top, so there the latest drawer jump target (Contents
+or Go to) counts while it is still visible, and otherwise the last visible block
+does. Its contents entry gets a navigation-drawer-item style
 secondary-container indicator and, when not fully visible on opening, is
 scrolled to a third of the drawer height. That scroll may move the drawer header
 (title, Close icon, status) out of view; scrim tap, swipe and Back still close the

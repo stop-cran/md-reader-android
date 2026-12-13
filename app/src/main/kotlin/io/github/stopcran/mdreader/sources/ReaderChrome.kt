@@ -122,6 +122,8 @@ internal fun ReaderChrome(
     val text = state.document?.text.orEmpty()
     // Parsed on first drawer use per document, then once per text; reopening reuses it and a text change cancels it.
     var wanted by remember(state.document?.source?.identity) { mutableStateOf(false) }
+    // The latest drawer jump target: at the end of a document it stays the current section while it is visible.
+    var jumped by rememberSaveable(state.document?.source?.identity) { mutableStateOf<Int?>(null) }
     LaunchedEffect(visible) { if (visible) wanted = true }
     val parsed by produceState(ChromeContents(), text, wanted) {
         value = ChromeContents()
@@ -150,12 +152,15 @@ internal fun ReaderChrome(
                 ModalDrawerSheet(Modifier.fillMaxWidth(DRAWER_WIDTH).fillMaxHeight().testTag("reader-drawer-sheet")) {
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                         if (visible) {
-                            DrawerContents(state, parsed, listState, settings, onTheme, onJustify,
+                            DrawerContents(state, parsed, listState, jumped, settings, onTheme, onJustify,
                                 onSources = { scope.launch { drawer.close(); onSources() } },
                                 onOpen = { url -> scope.launch { drawer.close(); onOpen(url) } },
                                 onPick = { scope.launch { drawer.close(); onPick() } },
                                 onClose = { scope.launch { drawer.close() } },
-                                onJump = { target -> scope.launch { drawer.close(); listState.scrollToBlock(target) } })
+                                onJump = { target ->
+                                    jumped = target.blockIndex
+                                    scope.launch { drawer.close(); listState.scrollToBlock(target) }
+                                })
                         }
                     }
                 }
@@ -245,6 +250,7 @@ private fun DrawerContents(
     state: SourcesState,
     contents: ChromeContents,
     listState: LazyListState,
+    jumped: Int?,
     settings: ReaderSettings,
     onTheme: (ReaderTheme) -> Unit,
     onJustify: (Boolean) -> Unit,
@@ -255,17 +261,8 @@ private fun DrawerContents(
     onJump: (BlockTarget) -> Unit,
 ) {
     val document = contents.document
-    val current by remember(document, listState) {
-        derivedStateOf {
-            // At the end of a scrolled document the last headings can never reach the top: use the last visible one.
-            val atEnd = !listState.canScrollForward && listState.canScrollBackward
-            val block = if (atEnd) {
-                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: listState.firstVisibleItemIndex
-            } else {
-                listState.firstVisibleItemIndex
-            }
-            document?.headingIndexAt(block)
-        }
+    val current by remember(document, listState, jumped) {
+        derivedStateOf { document?.let { currentSection(it, listState, jumped) } }
     }
     val drawerList = rememberLazyListState()
     // Bring the current section into view once per opening (and per parsed text), with earlier entries above it.
@@ -306,6 +303,22 @@ private fun DrawerContents(
             }
         }
     }
+}
+
+/**
+ * Index into the headings of the reader's current section: the section of its first visible block. At the end of a
+ * scrolled document the final headings can never reach the top, so there the latest drawer jump target counts while
+ * it is still visible, and otherwise the last visible block does.
+ */
+private fun currentSection(document: MarkdownDocument, listState: LazyListState, jumped: Int?): Int? {
+    val atEnd = !listState.canScrollForward && listState.canScrollBackward
+    val block = if (atEnd) {
+        val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
+        jumped?.takeIf { it in visible } ?: visible.lastOrNull() ?: listState.firstVisibleItemIndex
+    } else {
+        listState.firstVisibleItemIndex
+    }
+    return document.headingIndexAt(block)
 }
 
 /** Scrolls [item] into full view, a third of the viewport below the top, unless it is already fully shown. */
