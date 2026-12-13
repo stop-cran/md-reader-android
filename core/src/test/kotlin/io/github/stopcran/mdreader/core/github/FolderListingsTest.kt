@@ -103,6 +103,17 @@ class FolderListingsTest {
     }
 
     @Test
+    fun `location title, ref and path show format characters as replacement characters`() {
+        val hidden = Regex("\\p{Cf}")
+        val nested = GitHubLocation("o", "r\u200B", "ma\u202Ein", "d\u2066ir/su\u200Db")
+        val markdown = FolderListings.markdown(nested, listing("[]", nested.path), null)
+        assertEquals("su\uFFFDb", FolderListings.title(nested))
+        assertFalse(markdown, hidden.containsMatchIn(markdown))
+        assertTrue(markdown, markdown.contains("ma\uFFFDin") && markdown.contains("d\uFFFDir\\/su\uFFFDb"))
+        assertEquals("r\uFFFD", FolderListings.title(nested.copy(path = "")))
+    }
+
+    @Test
     fun `malformed shapes and file responses are distinguished`() {
         listOf("{", "[1,", "\"text\"", "{\"type\":\"dir\"}", "null").forEach { body ->
             assertThrows(body, IllegalArgumentException::class.java) { FolderListings.parse(body, "") }
