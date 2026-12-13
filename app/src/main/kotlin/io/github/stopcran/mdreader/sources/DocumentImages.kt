@@ -11,6 +11,7 @@ import java.net.URISyntaxException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,16 +31,23 @@ internal class DocumentImages(
 ) {
     private var document: OpenDocument? = null
     private var job: Job? = null
+    private var published = ImagesState()
 
     fun open(value: OpenDocument?, refresh: Boolean = false) {
-        if (!refresh && document?.source?.identity == value?.source?.identity && document?.text == value?.text) return
+        val unchanged = document?.source?.identity == value?.source?.identity &&
+            document?.source?.downloadUrl == value?.source?.downloadUrl && document?.text == value?.text
+        if (!refresh && unchanged) return
         document = value
         job?.cancel()
-        update(ImagesState())
-        if (value == null || "![" !in value.text) return
+        if (value == null || "![" !in value.text) {
+            publish(ImagesState())
+            return
+        }
+        val initial = if (unchanged) published.copy(loading = true) else ImagesState()
+        publish(initial)
         job = scope.launch {
             try {
-                load(value, refresh)
+                load(value, refresh, initial)
             } catch (failure: IOException) {
                 failed(failure)
             } catch (failure: IllegalArgumentException) {
@@ -52,16 +60,22 @@ internal class DocumentImages(
         }
     }
 
-    private suspend fun failed(failure: Exception) {
-        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        Log.w("MDReader", "Image preparation failed", failure)
-        update(ImagesState(failures = mapOf("" to (failure.message ?: failure.javaClass.simpleName))))
+    private fun publish(state: ImagesState) {
+        published = state
+        update(state)
     }
 
-    private suspend fun load(value: OpenDocument, refresh: Boolean) {
+    private suspend fun failed(failure: Exception) {
+        currentCoroutineContext().ensureActive()
+        Log.w("MDReader", "Image preparation failed", failure)
+        val message = failure.message ?: failure.javaClass.simpleName
+        publish(published.copy(failures = published.failures + ("" to message), loading = false))
+    }
+
+    private suspend fun load(value: OpenDocument, refresh: Boolean, initial: ImagesState) {
         val targets = withContext(Dispatchers.Default) { ImagePolicy.targets(MarkdownParser().parse(value.text)) }
-        var state = ImagesState(total = targets.size, loading = true)
-        update(state)
+        var state = initial.copy(total = targets.size, loading = true)
+        publish(state)
         val resolved = targets.take(ImagePolicy.MAX_IMAGES).associateWith { target ->
             attempt { ImagePolicy.resolve(value.source.downloadUrl, target) }
         }
@@ -74,23 +88,28 @@ internal class DocumentImages(
         val pinned = urls.keys
         val repository = withContext(Dispatchers.IO) { store() }
         val sizes = mutableMapOf<String, Long>()
+        val cached = mutableMapOf<String, StoredImage>()
         // Publish all saved copies before any slow network request, including when retrying failed refreshes.
         for ((url, aliases) in urls) {
             val file = withContext(Dispatchers.IO) { attempt { repository.cached(url) } }.getOrNull()
             if (file != null && sizes.values.sum() + file.size <= ImagePolicy.DOCUMENT_BYTES) {
                 sizes[url] = file.size
-                state = state.copy(files = state.files + aliases.associateWith { file })
-                update(state)
+                aliases.forEach { cached[it] = file }
             }
         }
+        state = state.copy(files = cached.toMap(), failures = state.failures - "")
+        publish(state)
         for ((url, aliases) in urls) {
             if (!refresh && url in sizes) continue
             val remaining = ImagePolicy.DOCUMENT_BYTES - sizes.filterKeys { it != url }.values.sum()
             val result = withContext(Dispatchers.IO) { attempt { repository.load(url, refresh, pinned, remaining) } }
             result.fold(
-                onSuccess = {
-                    sizes[url] = it.size
-                    state = state.copy(files = state.files + aliases.associateWith { _ -> it })
+                onSuccess = { file ->
+                    sizes[url] = file.size
+                    state = state.copy(
+                        files = state.files + aliases.associateWith { file },
+                        failures = state.failures - aliases,
+                    )
                 },
                 onFailure = {
                     state = state.withFailure(aliases, it)
@@ -102,9 +121,9 @@ internal class DocumentImages(
                     }
                 },
             )
-            update(state)
+            publish(state)
         }
-        update(state.copy(loading = false))
+        publish(state.copy(loading = false))
     }
 }
 

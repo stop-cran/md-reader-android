@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -171,12 +172,16 @@ class HttpTransportTest {
 
             val started = System.nanoTime()
             call.cancel()
-            withTimeout(3_000) {
+            val joined = withTimeoutOrNull(3_000) {
                 call.join()
-                assertTrue("Stalled server did not observe a peer close", server.peerClosed.await())
+                true
             }
-            assertTrue("Cancellation took 3 seconds or more",
-                System.nanoTime() - started < TimeUnit.SECONDS.toNanos(3))
+            assertTrue(
+                "Disconnect did not unblock the body read in under 3 seconds",
+                joined == true && System.nanoTime() - started < TimeUnit.SECONDS.toNanos(3),
+            )
+            assertTrue("Stalled server did not observe a peer close",
+                withTimeoutOrNull(3_000) { server.peerClosed.await() } == true)
         }
     }
 

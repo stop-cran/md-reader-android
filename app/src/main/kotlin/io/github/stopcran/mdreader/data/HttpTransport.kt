@@ -94,8 +94,10 @@ class UrlConnectionTransport internal constructor(
                 connection.setRequestProperty("User-Agent", "MD-Reader")
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+                connection.connect()
+                // A disconnect that raced connect may have done nothing. Do not wait for headers in that case.
+                ensureActive(cancelled)
                 val status = connection.responseCode
-                // Cancellation that raced the connect (a pre-connect disconnect is a no-op) stops here.
                 ensureActive(cancelled)
                 if (status in REDIRECTS) {
                     require(attempt < MAX_REDIRECTS) { "Too many redirects" }
