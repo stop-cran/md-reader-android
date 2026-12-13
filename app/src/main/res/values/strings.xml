@@ -51,6 +51,7 @@
     <string name="orientation_portrait">Portrait</string>
     <string name="orientation_landscape">Landscape</string>
     <string name="open_sources">Open URL / manage recents</string>
+    <string name="recent_on_device">On this device</string>
     <string name="settings_failed">Reader settings could not be saved.</string>
     <string name="line_range">Enter a source line from 1 to %1$d.</string>
     <string name="percent_range">Enter a percentage from 0 to 100.</string>

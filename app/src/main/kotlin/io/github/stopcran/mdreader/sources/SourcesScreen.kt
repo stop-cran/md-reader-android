@@ -201,11 +201,12 @@ internal fun SourcesScreen(
         }
     }
     Surface(modifier = Modifier.fillMaxSize()) {
+        val document = state.document
         Column(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            // The reader chrome keeps its reading viewport in the safe area itself, so its drawer spans the window.
+            modifier = Modifier.fillMaxSize().then(if (document == null) Modifier.safeDrawingPadding() else Modifier),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val document = state.document
             if (document == null) {
                 SourceList(state, url, { url = it }, onOpen, onPick, onFolder, onRemove, onClear,
                     Modifier.padding(16.dp))
