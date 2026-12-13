@@ -315,8 +315,10 @@ headings can never reach the top, so there the latest drawer jump target (Conten
 or Go to) counts while it is still visible, and otherwise the last visible block
 does. A user scroll of the reader clears that jump target, so the highlight then
 follows the reader again (#78): a drag, even one that cannot move the list at the
-end, or any other move of the reader (TalkBack, keyboard, mouse wheel) that the
-jump itself did not make, judged once the jump's scroll has been measured. Its contents entry gets a navigation-drawer-item style
+end, or any other scroll in progress (TalkBack, keyboard, mouse wheel) not started
+by the jump. The reader's own instant repositioning (restoring its position after
+recreation or a refresh, a relayout) keeps it, so a jumped end-of-document
+section stays highlighted across rotation. Its contents entry gets a navigation-drawer-item style
 secondary-container indicator and, when not fully visible on opening, is
 scrolled to a third of the drawer height. That scroll may move the drawer header
 (title, Close icon, status) out of view; scrim tap, swipe and Back still close the
@@ -332,9 +334,11 @@ item padding) and their content starts 16 dp further in, so section headers,
 notes, Contents labels, radio buttons, list-item icons, Go to fields and
 dividers line up. Sources, Open URL / manage recents, File and each recent
 document are Material 3 list items with a leading icon; a recent shows its web
-address, or "On this device", as a single supporting line: the authority (with
-any port, and an http:// prefix for HTTP) and then the path and query. The
-authority is measured first and, when too long, loses its start, so the
+address, or "On this device", as a single left-to-right supporting line (also in
+RTL): an `http://` marker for HTTP, the authority with any port, then the path
+and query. The address is shown in its ASCII form, so bidi and other format
+characters are percent-escaped and cannot reorder it. The marker and authority
+are measured first; an authority too long on its own loses its start, so the
 registrable end of the host stays visible; only the path is shortened in the
 middle.
 Go to line and Go to percentage are tonal buttons beside their fields, centered

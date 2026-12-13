@@ -127,7 +127,7 @@ internal fun ReaderChrome(
                                     onClose = { scope.launch { drawer.close() } },
                                     onJump = { target ->
                                         scope.launch {
-                                            jump.jump(target.blockIndex, listState) {
+                                            jump.jump(target.blockIndex) {
                                                 drawer.close()
                                                 listState.scrollToBlock(target)
                                             }

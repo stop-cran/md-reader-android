@@ -229,6 +229,33 @@ class ReaderMenuStyleTest {
     }
 
     @Test
+    fun `the jump target survives recreation, when the reader repositions itself without a user scroll`() {
+        val source = DocumentSource("web:jump-restore", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val markdown = "Intro.\n\n" + (1..60).joinToString("\n\n") { "## Section $it\n\nParagraph $it." }
+        val penultimate = MarkdownParser().parse(markdown).headings.let { it[it.size - 2] }
+        val tag = "toc-${penultimate.blockIndex}"
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            MdReaderTheme { SourcesScreen(SourcesState(document = OpenDocument(source, markdown, 0L, true)),
+                {}, {}, {}, {}, {}, {}) }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("markdown-reader").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        openMenu()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasTestTag(tag))
+        rule.onNodeWithTag(tag).performClick()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
+
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
+        openMenu()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag(tag).assertIsSelected()
+    }
+
+    @Test
     fun `drawer keeps its scroll position across recreation instead of revealing the current section`() {
         val source = DocumentSource("web:restore", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
@@ -304,7 +331,11 @@ class ReaderMenuStyleTest {
             recentWebSource("https://github.com/o/r/README.md"))
         assertEquals(RecentWebSource("example.com:8443", "/doc.md?ref=v2"),
             recentWebSource("https://example.com:8443/doc.md?ref=v2"))
-        assertEquals(RecentWebSource("http://example.com", "/doc.md"), recentWebSource("http://example.com/doc.md"))
+        assertEquals(RecentWebSource("example.com", "/doc.md", http = true),
+            recentWebSource("http://example.com/doc.md"))
+        // A right-to-left override in the query is escaped, so it cannot reorder the displayed path.
+        assertEquals(RecentWebSource("example.com", "/doc.md?x=%E2%80%AEdm.exe"),
+            recentWebSource("https://example.com/doc.md?x=\u202Edm.exe"))
         assertEquals(null, recentWebSource("content://provider/document/7"))
         assertEquals(null, recentWebSource("not a url"))
     }

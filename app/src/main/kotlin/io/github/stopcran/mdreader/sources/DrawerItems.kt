@@ -19,17 +19,20 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.stopcran.mdreader.core.markdown.MarkdownDocument
 import kotlinx.coroutines.flow.first
@@ -133,20 +136,26 @@ internal fun DrawerListItem(
     )
 }
 
-/** A recent document's web address split into its origin (no https://, http:// kept) and the rest. */
-internal data class RecentWebSource(val origin: String, val path: String)
+/**
+ * A recent document's web address: its authority, whether it is plain HTTP (shown as an `http://` marker; HTTPS
+ * shows none) and the rest. Everything is in ASCII form, so bidi or other format characters in the stored address
+ * are percent-escaped and cannot reorder the displayed text.
+ */
+internal data class RecentWebSource(val authority: String, val path: String, val http: Boolean = false)
 
 /** Web address of a recent document, or null for a document on this device. */
-internal fun recentWebSource(sourceUrl: String): RecentWebSource? = runCatching { URI(sourceUrl) }.getOrNull()
-    ?.takeIf { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() }
-    ?.let { uri ->
-        RecentWebSource((if (uri.scheme == "http") "http://" else "") + uri.rawAuthority,
-            uri.rawPath.orEmpty() + uri.rawQuery?.let { "?$it" }.orEmpty())
-    }
+internal fun recentWebSource(sourceUrl: String): RecentWebSource? =
+    runCatching { URI(URI(sourceUrl).toASCIIString()) }.getOrNull()
+        ?.takeIf { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() }
+        ?.let { uri ->
+            RecentWebSource(uri.rawAuthority, uri.rawPath.orEmpty() + uri.rawQuery?.let { "?$it" }.orEmpty(),
+                http = uri.scheme == "http")
+        }
 
 /**
- * One line naming a recent document's source. The origin is measured first and, if it alone is too long, loses its
- * start, so the registrable end of the host always shows; the path takes the rest, shortened in the middle (#78).
+ * One line naming a recent document's source, laid out left to right like any URL, also in RTL. The `http://` marker
+ * and then the authority are measured first; an authority too long on its own loses its start, so the registrable end
+ * of the host and the marker always show. The path takes the rest, shortened in the middle (#78).
  */
 @Composable
 internal fun RecentSourceLine(source: RecentWebSource?, onDevice: String) {
@@ -154,9 +163,13 @@ internal fun RecentSourceLine(source: RecentWebSource?, onDevice: String) {
         Text(onDevice, maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
     }
-    Row {
-        Text(source.origin, maxLines = 1, overflow = TextOverflow.StartEllipsis)
-        Text(source.path, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row {
+            if (source.http) Text("http://", maxLines = 1)
+            Text(source.authority, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            Text(source.path, Modifier.weight(1f, fill = false), maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis)
+        }
     }
 }
 
