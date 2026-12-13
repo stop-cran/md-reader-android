@@ -103,6 +103,19 @@ class FolderListingsTest {
     }
 
     @Test
+    fun `entries with supplementary format characters are omitted`() {
+        // U+E0001 LANGUAGE TAG is Cf but encoded as a surrogate pair.
+        val body = """[
+            {"name":"tag\uDB40\uDC01.md","path":"d/tag\uDB40\uDC01.md","type":"file"},
+            {"name":"su\uDB40\uDC01b","path":"d/su\uDB40\uDC01b","type":"dir"},
+            {"name":"plain.md","path":"d/plain.md","type":"file"}
+        ]"""
+        val parsed = listing(body, "d")
+        assertEquals(listOf("plain.md"), parsed.entries.map { it.name })
+        assertEquals(2, parsed.omitted)
+    }
+
+    @Test
     fun `location title, ref and path show format characters as replacement characters`() {
         val hidden = Regex("\\p{Cf}")
         val nested = GitHubLocation("o", "r\u200B", "ma\u202Ein", "d\u2066ir/su\u200Db")
