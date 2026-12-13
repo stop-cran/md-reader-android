@@ -61,6 +61,25 @@ class ReadingSurfaceTest {
     }
 
     @Test
+    fun `TalkBack copy action is labelled with and copies the resolved link text`() {
+        rule.setContent {
+            MdReaderTheme {
+                MarkdownReader("[link](next.md)", "base", { _, _ -> }, Modifier.fillMaxSize(),
+                    linkText = { "https://example.com/$it" })
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("link").fetchSemanticsNodes().isNotEmpty() }
+        val actions = rule.onNodeWithText("link").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val copy = actions.single { it.label.startsWith("Copy link") }
+        assertEquals("Copy link: https://example.com/next.md", copy.label)
+        rule.runOnIdle {
+            assertTrue(copy.action())
+            val manager = RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+            assertEquals("https://example.com/next.md", manager.primaryClip?.getItemAt(0)?.text?.toString())
+        }
+    }
+
+    @Test
     fun `early drag on link scrolls parent lazy list without following`() {
         val state = LazyListState()
         var follows = 0

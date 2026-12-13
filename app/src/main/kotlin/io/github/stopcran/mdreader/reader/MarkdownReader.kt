@@ -66,8 +66,9 @@ import kotlin.math.ceil
 
 /**
  * Standalone rendering boundary. [sourceIdentity] is opaque; callers own document loading and routing.
- * [onLink] receives the original Markdown target, not a resolved or opened URL; long-press copies
- * [linkText] of that target (the caller's resolved URL, by default the target itself).
+ * [onLink] receives the original Markdown target, not a resolved or opened URL; long-press and the TalkBack copy
+ * action copy [linkText] of that target (the caller's resolved URL, by default the target itself), which also
+ * labels that action.
  * [initialFragment] is the raw URL fragment without '#'; it is decoded once and applied only initially.
  * [openingToken] changes for a successful explicit opening, not for a refresh or failed navigation.
  * Once per token the reader applies a found [initialFragment], else [initialPosition], else the top, and reports
@@ -230,16 +231,18 @@ private fun ReadingSurface(
         scope.launch { snackbar.showSnackbar(confirmation) }
     }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxSize().testTag("markdown-reader"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            itemsIndexed(
-                document.blocks, key = { _, block -> block.key }, contentType = { _, block -> block.kind },
-            ) { _, block ->
-                BlockSurface(block, justify, onOpen, copy)
+        CompositionLocalProvider(LocalLinkText provides linkText) {
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxSize().testTag("markdown-reader"),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(
+                    document.blocks, key = { _, block -> block.key }, contentType = { _, block -> block.kind },
+                ) { _, block ->
+                    BlockSurface(block, justify, onOpen, copy)
+                }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))

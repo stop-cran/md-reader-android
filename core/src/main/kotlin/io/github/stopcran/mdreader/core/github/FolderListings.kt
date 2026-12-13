@@ -84,7 +84,21 @@ object FolderListings {
         .sortedWith(compareBy<FolderEntry> { it.name != "README.md" }.thenBy { it.name })
         .firstOrNull()?.name
 
-    fun title(folder: GitHubLocation): String = folder.path.substringAfterLast('/').ifEmpty { folder.repository }
+    /** Display title; control and format characters are replaced like in [visible]. */
+    fun title(folder: GitHubLocation): String =
+        visible(folder.path.substringAfterLast('/').ifEmpty { folder.repository })
+
+    /**
+     * Untrusted location text for display: control and format (bidi, zero-width) characters, which entries omit,
+     * are shown as U+FFFD, since a title, ref or path cannot be omitted. Classified by code point, so supplementary
+     * format characters (e.g. U+E0001) are caught too.
+     */
+    private fun visible(text: String): String = buildString {
+        text.codePoints().forEach { point ->
+            if (Character.isISOControl(point) || Character.getType(point) == FORMAT) append('\uFFFD')
+            else appendCodePoint(point)
+        }
+    }
 
     fun markdown(folder: GitHubLocation, listing: FolderListing, readme: Readme?): String = buildString {
         val place = GitHubPlace(folder, folder = true)
@@ -92,10 +106,10 @@ object FolderListings {
         // Not a heading: README anchors must keep the slugs GitHub gives them, without a listing title before them.
         appendLine("**${escape(title(folder))}**")
         appendLine()
-        val name = escape("${folder.owner}/${folder.repository}")
+        val name = escape(visible("${folder.owner}/${folder.repository}"))
         append("Folder in [$name](<${GitHubPlaces.internalUrl(repository)}>)")
-        append(" at ${escape(folder.ref)}")
-        if (folder.path.isNotEmpty()) append(": ${escape(folder.path)}")
+        append(" at ${escape(visible(folder.ref))}")
+        if (folder.path.isNotEmpty()) append(": ${escape(visible(folder.path))}")
         appendLine()
         appendLine()
         val segments = place.pathSegments

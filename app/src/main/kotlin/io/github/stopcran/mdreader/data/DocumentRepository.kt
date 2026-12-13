@@ -123,8 +123,10 @@ class DocumentRepository(
 
     /**
      * GitHub folder (D-010): a generated listing published like a document, with the listing request's ETag. A
-     * listing whose README failed temporarily is saved without validators, so the next refresh fetches it in full.
-     * Opening a saved folder through a new alias publishes the listing just fetched instead of a second request.
+     * listing whose README failed temporarily is saved without validators, so the next refresh fetches it in full;
+     * the missing validators are also its incompleteness marker. Opening a saved folder through a new alias
+     * publishes the listing just fetched instead of a second request, unless that would replace a complete copy
+     * with an incomplete one.
      */
     private fun openFolder(url: String, request: FolderRequest): OpenDocument {
         val contents = folders.load(request)
@@ -154,7 +156,9 @@ class DocumentRepository(
             val existing = dao.document(source.identity)
             when {
                 existing == null -> publish(source, response, clock(), text)
-                generated.complete -> publish(source.copy(sourceUrl = existing.sourceUrl), response, clock(), text)
+                // Same rule as refresh: an incomplete fetch replaces only an incomplete (validator-less) copy.
+                generated.complete || existing.etag == null && existing.lastModified == null ->
+                    publish(source.copy(sourceUrl = existing.sourceUrl), response, clock(), text)
                 else -> {
                     dao.alias(SourceAlias(source.sourceUrl, source.identity))
                     requireNotNull(cached(url))

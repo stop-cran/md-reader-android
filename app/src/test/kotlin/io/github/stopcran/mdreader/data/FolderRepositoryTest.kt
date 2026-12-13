@@ -42,6 +42,8 @@ class FolderRepositoryTest {
                 HttpResult(200, rootListing.toByteArray(), "application/json", "\"r1\"", null)
             "https://raw.githubusercontent.com/o/r/main/docs/README.md" ->
                 HttpResult(readmeStatus, "# Guide\n".toByteArray(), "text/plain", null, null)
+            "https://raw.githubusercontent.com/o/r/main/README.md" ->
+                HttpResult(readmeStatus, "# Root\n".toByteArray(), "text/plain", null, null)
             else -> HttpResult(404, byteArrayOf(), null, null, null)
         }
     }
@@ -153,5 +155,23 @@ class FolderRepositoryTest {
         assertTrue(slash.stored)
         assertEquals("x", slash.source.fragment)
         assertTrue(slash.text.contains("guide\\.md"))
+    }
+
+    @Test
+    fun `a new alias publishes an incomplete listing over an incomplete saved one without a second request`() {
+        rootListing = """[{"name":"README.md","path":"README.md","type":"file"}]"""
+        readmeStatus = 503
+        assertTrue(repository.open("https://github.com/o/r/tree/main").text.contains("HTTP 503"))
+        rootListing = """[{"name":"README.md","path":"README.md","type":"file"},
+            {"name":"next.md","path":"next.md","type":"file"}]"""
+        requests.clear()
+        val alias = repository.open("https://github.com/o/r")
+        assertEquals(listOf(api, "$api/contents?ref=main", "https://raw.githubusercontent.com/o/r/main/README.md"),
+            requests.map { it.first })
+        // A stored result would make the caller refresh, a second listing request (#48).
+        assertFalse(alias.stored)
+        assertTrue(alias.text.contains("next\\.md") && alias.text.contains("HTTP 503"))
+        offline = true
+        assertEquals(alias.text, repository.open("https://github.com/o/r/tree/main").text)
     }
 }
