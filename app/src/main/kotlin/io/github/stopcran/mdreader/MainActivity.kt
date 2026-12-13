@@ -76,17 +76,7 @@ class MainActivity : ComponentActivity() {
                     ReaderTheme.LIGHT -> false
                     ReaderTheme.DARK -> true
                 }
-                LaunchedEffect(state.document != null, dark, buttons) {
-                    WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = !dark
-                        isAppearanceLightNavigationBars = !dark
-                        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                        show(WindowInsetsCompat.Type.statusBars())
-                        // Hiding bars in gesture mode would disable system edge Back (immersive policy), D-009.
-                        if (state.document != null && buttons) hide(WindowInsetsCompat.Type.navigationBars())
-                        else show(WindowInsetsCompat.Type.navigationBars())
-                    }
-                }
+                SystemBars(hasDocument = state.document != null, dark = dark, buttons = buttons)
                 SourcesScreen(
                     state, sources::open, ::pickDocument, ::pickFolder, ::openLink,
                     sources::removeRecent, sources::clearRecents,
@@ -114,6 +104,21 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         sources.accept(intent)
+    }
+
+    @Composable
+    private fun SystemBars(hasDocument: Boolean, dark: Boolean, buttons: Boolean) {
+        LaunchedEffect(hasDocument, dark, buttons) {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                show(WindowInsetsCompat.Type.statusBars())
+                // Hiding bars in gesture mode would disable system edge Back (immersive policy), D-009.
+                if (hasDocument && buttons) hide(WindowInsetsCompat.Type.navigationBars())
+                else show(WindowInsetsCompat.Type.navigationBars())
+            }
+        }
     }
 
     /** A changed request may rotate and recreate the activity; reading state survives it as any rotation (D-008). */
