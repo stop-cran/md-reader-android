@@ -168,6 +168,7 @@ the only evidence.
 - Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Reviewer-session probes, limited to steps supported by observed runs.
 - Later effect (later_effect): unknown; no later probe under the proposed guidance.
   - 2026-12-13, #68: in coordinated work, probes now need a grant for every Gradle run, not only for an emulator or full gate, under the host limits and invocation in coordinator step 4 (L-049). Effect unknown.
+  - 2026-12-13, #83: step 5's adjudication wording now says "deferred to issue #N" (L-057); the probe recipe is unchanged. Both PR #84 reviewers ran host-only probes (regexes, the HTTP recipe, a scratch git repo) with no Gradle or emulator, and reported which results were probed and which hypothesised ([Review A delta][pr84-review-a-delta], [Review B delta][pr84-review-b-delta]). One use; effect unknown.
 
 ### L-008 Explain comment-only review without changing identity (2026-12-12)
 - Skill/file: `pr-workflow`, step 5.4.
@@ -231,7 +232,7 @@ the only evidence.
 - Outcome: applied — [PR #22][pr22] supplies the scoped coordination step; no duplicate always-loaded rule.
 - Later effect (later_effect): #5 reports successful sequencing, but the report does not establish that skill loading caused it or that any RAM threshold works.
   - 2026-12-12, #32: the step did not cover restarts or when a window ends; #6 restarted after reporting a stop ([#6 reflection][ref-6-reflection]). Refinement proposed in L-042; effect unknown.
-  - 2026-12-13, #83: step 4 gains grant quoting and a process preflight (L-056). The #78 coordinator found a full gate already running when a targeted run was requested ([#78 coordinator reflection][ref-78-coord]), so overlap still arose under per-run grants; effect unknown.
+  - 2026-12-13, #83: step 4 gains grant quoting and a process preflight (L-056). The #78 coordinator found a full gate already running when a targeted run was requested, and stopped the targeted run from starting ([#78 coordinator reflection][ref-78-coord]); effect unknown.
 
 ### L-014 Re-establish state on resume (2026-12-12)
 - Skill/file: `pr-workflow`, proposed Resume step.
@@ -541,7 +542,7 @@ the only evidence.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
 - Later effect (later_effect): unknown; no emulator run has used the new handoff.
   - 2026-12-12, #16 (rebased onto #32 after its runs): run 3 reported the AVD, then the start and stop serials and PIDs to the coordinator, checked memory and `adb devices` before each start, and used a new GUID record directory per attempt. It confirmed absence of the recorded processes, listeners and serial directly rather than with the exact Stop-section cleanup-check script. Runs 1-2 predate that per-start check; L-001.
-  - 2026-12-13, #83: #75, #76 and #78 each reported a `0; 0; missing` cleanup check at the end of their windows ([#75 reflection][ref-75-author], [#76 reflection][ref-76-author], [#78 reflection][ref-78-author]); not rechecked here. #83's own window reported AVD, serial and PIDs to the coordinator and ended with the Stop-section check printing `0; 0; missing`.
+  - 2026-12-13, #83: #75, #76 and #78 each reported a `0; 0; missing` cleanup check at the end of their windows ([#75 reflection][ref-75-author], [#76 reflection][ref-76-author], [#78 reflection][ref-78-author]); not rechecked here. #83's own window reported AVD, serial and PIDs to the coordinator and ended with the Stop-section check printing `0; 0; missing`. #83 also adds the stop of any HTTP server the session started to the **Cleanup confirmed** definition (L-058; PR #84 Review A delta item 2); effect unknown.
 
 ### L-043 Re-read current decisions immediately before publishing (2026-12-12)
 - Skill/file: `pr-workflow`, Open the PR; `coordinator`, Arrange review and landing.
@@ -613,7 +614,7 @@ the only evidence.
 - Owner decision: accepted for the three limits — see L-047; [#68 decision][issue-68-owner]. The per-run grant and invocation are coordinator conventions, not an owner decision; the owner's merge decision on PR #71 covers their wording.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
 - Later effect (later_effect): unknown; the coordinator reports using these limits before this change, but no run has used the written rule.
-  - 2026-12-13, #83: the per-run grant was used in #60, #75, #76 and #78, and grant visibility failed in each: in #60 a "granted now" crossed a later "queued" message; in #75 the coordinator says it didn't send the grant the child acted on (unresolved); in #76 several runs appeared to precede grants until the child quoted the `source_tool_call_id`, and its first run did start without an explicit "granted now"; the #78 coordinator twice missed grants that had been given ([#60 reflection][ref-60-author], [#75 reflection][ref-75-author], [#76 reflection][ref-76-author], [#78 coordinator reflection][ref-78-coord]). L-056 adds grant quoting and a process preflight; effect unknown.
+  - 2026-12-13, #83: the per-run grant was used in #60, #75, #76 and #78, and grant problems were reported in each: in #60 a "granted now" crossed a later "queued" message; in #75 the coordinator says it didn't send the grant the child acted on (unresolved); in #76 several runs appeared to precede grants until the child quoted the `source_tool_call_id`, and its first run did start without an explicit "granted now"; the #78 coordinator twice read a grant missing from its visible history as a breach, without naming the child task, so these may overlap with #76's cases ([#60 reflection][ref-60-author], [#75 reflection][ref-75-author], [#76 reflection][ref-76-author], [#78 coordinator reflection][ref-78-coord]). L-056 adds grant quoting and a process preflight; effect unknown.
 
 ### L-050 Carry results forward only across a pure rebase (2026-12-13)
 - Skill/file: `docs/review-agents.md`, Delta review (maintained rule); `coordinator` step 5 and `pr-workflow` step 5 link to it.
@@ -755,6 +756,8 @@ the only evidence.
 [issue-38-move]: https://github.com/stop-cran/md-reader-android/issues/38#issuecomment-7674132116
 [issue-83]: https://github.com/stop-cran/md-reader-android/issues/83
 [issue-79]: https://github.com/stop-cran/md-reader-android/issues/79
+[pr84-review-a-delta]: https://github.com/stop-cran/md-reader-android/pull/84#pullrequestreview-6322747183
+[pr84-review-b-delta]: https://github.com/stop-cran/md-reader-android/pull/84#pullrequestreview-6322741684
 [issue-83-owner]: https://github.com/stop-cran/md-reader-android/issues/83#issuecomment-7681624915
 [ref-60-author]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7674946236
 [ref-61-author]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7675022867

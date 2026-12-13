@@ -49,8 +49,10 @@ Before every start, including a restart:
     whether another session's running AVD is available.
   - **Cleanup confirmed**: after a stop or any other failed start, the
     [cleanup check](#stop) read a valid record for this attempt, every query
-    succeeded, and it printed `0; 0; missing`. Report the record's serial and
-    PIDs with that output.
+    succeeded, and it printed `0; 0; missing`. Any
+    [HTTP server](#serve-a-local-test-document-over-http-83) you started was
+    stopped and its final listener count printed `0`. Report the record's
+    serial and PIDs with that output, and the server's folder, PID and port.
   - **Unresolved**: anything else, including a missing or invalid record, a
     failed query, or remaining processes or listeners. Report what remains or
     could not be checked, keep the record, and the resource stays held. A
@@ -185,6 +187,7 @@ $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); $
 $srv = Start-Process python -ArgumentList '-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', "`"$dir`"" -PassThru -WindowStyle Hidden
 @{ Port = $port; Pid = $srv.Id } | ConvertTo-Json | Set-Content "$dir.json"   # the server outlives this shell
 Start-Sleep 3; @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $port).OwningProcess -eq $srv.Id   # must print True
+"Folder: $dir; port: $port; PID: $($srv.Id)"   # report these
 adb -s $s shell am start -a android.intent.action.VIEW -d "http://10.0.2.2:$port/doc.md" io.github.stopcran.mdreader
 ```
 
@@ -201,8 +204,9 @@ if ($p.CommandLine -like "* -m http.server $($h.Port) *") { Stop-Process -Id $h.
 ```
 
 Report the folder, PID, port and the final count with the window's cleanup;
-an error or a count other than `0` makes that report **Unresolved**. Only
-after `0`, remove the folder and its record:
+it is part of **Cleanup confirmed** in
+[Preflight and handoff](#preflight-and-handoff-each-run). Only after `0`,
+remove the folder and its record:
 `Remove-Item -Recurse -LiteralPath $dir, "$dir.json"`.
 
 ## Inspect and drive
