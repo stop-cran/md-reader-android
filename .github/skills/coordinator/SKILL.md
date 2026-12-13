@@ -68,13 +68,13 @@ boundaries when deviating and report what changed and why.
    checks `get_sessions_status` for other Gradle or emulator activity before
    starting.
    Grant one exact command and commit. Before granting, list running Java and
-   emulator processes. Only a Gradle wrapper's command line, which names its
-   worktree's `gradle-wrapper.jar` and its tasks, identifies a wrapper run;
-   other `java.exe` lines (Gradle or Kotlin daemons, test workers, other
-   tools) are not runs by themselves. If such a line may be running a build
-   without a wrapper, ask the session whose worktree it names, or the owner,
-   before granting a run that could exceed the limits:
+   emulator processes:
    `Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='emulator.exe' OR Name LIKE 'qemu-system%'" | Select-Object ProcessId, CreationDate, CommandLine | Format-List`.
+   Only a Gradle wrapper's command line, which names its worktree's
+   `gradle-wrapper.jar` and its tasks, identifies a run; other `java.exe`
+   lines (Gradle or Kotlin daemons, test workers, other tools) are not counted
+   as runs. If you have another reason to think one is building, ask the owner
+   before granting.
    A broader run already in flight stands in for a requested narrower one only
    if it covers those checks on the same commit. The child or reviewer quotes,
    in every run report (start, finish or failure), the grant it ran under (the

@@ -55,10 +55,10 @@ Before every start, including a restart:
     failed query, or remaining processes or listeners. Report what remains or
     could not be checked, keep the record, and the resource stays held. A
     vanished serial alone proves nothing.
-- Whatever the report, first stop any
-  [HTTP server](#serve-a-local-test-document-over-http-83) you started and add
-  its folder, PID, port and final listener count. An error or a count other
-  than `0` makes the report **Unresolved**. (#83)
+- A window ends only after any
+  [HTTP server](#serve-a-local-test-document-over-http-83) you started is
+  reported stopped, in its own report, separate from the attempt reports
+  above. (#83)
 - Never stop, reuse, reconfigure or otherwise change a process, listener or
   emulator you cannot prove is yours. (#32)
 
@@ -193,9 +193,10 @@ Start-Sleep 3; @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Ob
 adb -s $s shell am start -a android.intent.action.VIEW -d "http://10.0.2.2:$port/doc.md" io.github.stopcran.mdreader
 ```
 
-Stop it before you report the emulator window's cleanup, by its recorded PID
-after confirming the command line, never by name. In a later shell, first set
-`$dir` to the folder the start block reported:
+Stop it when you no longer need it, and at the latest before the emulator
+window ends: by its recorded PID after confirming the command line, never by
+name. In a later shell, first set `$dir` to the folder the start block
+reported:
 
 ```powershell
 $h = Get-Content "$dir.json" -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
@@ -205,9 +206,9 @@ if ($p.CommandLine -like "* -m http.server $($h.Port) *") { Stop-Process -Id $h.
 @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $h.Port).Count   # 0 when stopped
 ```
 
-Report it as [Preflight and handoff](#preflight-and-handoff-each-run)
-requires with the emulator attempt's report, or on its own when no emulator
-ran, with the same items and the same **Unresolved** rule. Only after `0`,
+Report its folder, PID, port and final count. `0` means it is stopped;
+anything else is unresolved for the server: keep its folder and record and
+report it to the coordinator, or the owner when working alone. Only after `0`,
 remove the folder and its record:
 `Remove-Item -Recurse -LiteralPath $dir, "$dir.json"`.
 
@@ -222,8 +223,8 @@ remove the folder and its record:
 
 ## Stop
 
-If you started an HTTP server, stop it first as in
-[Serve a local test document over HTTP](#serve-a-local-test-document-over-http-83).
+Before the window's last stop, stop and report any HTTP server you started, as
+in [Serve a local test document over HTTP](#serve-a-local-test-document-over-http-83).
 
 ```powershell
 Stop-OwnedEmulator $emu   # `emu kill` only after ownership verifies; otherwise stops only the recorded launcher/qemu pair
