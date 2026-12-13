@@ -7,7 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -91,7 +95,9 @@ internal fun DrawerContents(
         derivedStateOf { document?.let { currentSection(it, listState, jumped) } }
     }
     val drawerList = rememberDrawerList(state.document?.text, contents) { current?.plus(CONTENTS_FIRST_ITEM) }
-    LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().testTag("reader-drawer"),
+    // The sheet sits at the physical left edge and ends inside the window, so only those insets reach it.
+    val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Left + WindowInsetsSides.Vertical)
+    LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(insets).testTag("reader-drawer"),
         state = drawerList, contentPadding = PaddingValues(DRAWER_MARGIN)) {
         item(key = "ui:header") { DrawerHeader(state, actions.onClose, actions.onSources) }
         item(key = "ui:contents") {
@@ -122,7 +128,9 @@ internal fun DrawerContents(
         }
         items(state.recents, key = { "recent:${it.identity}" }) { recent ->
             DrawerListItem(R.drawable.ic_history, recent.title, { actions.onOpen(recent.sourceUrl) },
-                supporting = recentWebSource(recent.sourceUrl) ?: stringResource(R.string.recent_on_device))
+                supporting = {
+                    RecentSourceLine(recentWebSource(recent.sourceUrl), stringResource(R.string.recent_on_device))
+                })
         }
     }
 }

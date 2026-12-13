@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,14 +24,12 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.AbsoluteAlignment
@@ -105,7 +102,7 @@ internal fun ReaderChrome(
     val text = state.document?.text.orEmpty()
     // Parsed on first drawer use per document, then once per text; reopening reuses it and a text change cancels it.
     var wanted by remember(state.document?.source?.identity) { mutableStateOf(false) }
-    var jumped by rememberJumpTarget(state.document?.source?.identity, listState)
+    val jump = rememberJumpTarget(state.document?.source?.identity, listState)
     LaunchedEffect(visible) { if (visible) wanted = true }
     val parsed by produceState(ChromeContents(), text, wanted) {
         value = ChromeContents()
@@ -122,15 +119,19 @@ internal fun ReaderChrome(
                 ModalDrawerSheet(Modifier.drawerWidth().fillMaxHeight().testTag("reader-drawer-sheet")) {
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                         if (visible) {
-                            DrawerContents(state, parsed, listState, jumped, settings, onTheme, onJustify,
+                            DrawerContents(state, parsed, listState, jump.block, settings, onTheme, onJustify,
                                 onOrientation, DrawerActions(
                                     onSources = { scope.launch { drawer.close(); onSources() } },
                                     onOpen = { url -> scope.launch { drawer.close(); onOpen(url) } },
                                     onPick = { scope.launch { drawer.close(); onPick() } },
                                     onClose = { scope.launch { drawer.close() } },
                                     onJump = { target ->
-                                        jumped = target.blockIndex
-                                        scope.launch { drawer.close(); listState.scrollToBlock(target) }
+                                        scope.launch {
+                                            jump.jump(target.blockIndex, listState) {
+                                                drawer.close()
+                                                listState.scrollToBlock(target)
+                                            }
+                                        }
                                     }))
                         }
                     }
@@ -151,19 +152,6 @@ internal fun ReaderChrome(
     // Registered after the source screen's navigation handler: drawer Back never pops a visit,
     // including while the drawer is still animating open.
     BackHandler(drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
-}
-
-/**
- * The latest drawer jump target: at the end of a document it stays the current section while it is visible. A user
- * scroll of the reader clears it, so the current section follows the reader again (#78).
- */
-@Composable
-private fun rememberJumpTarget(identity: String?, listState: LazyListState): MutableState<Int?> {
-    val jumped = rememberSaveable(identity) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(listState, jumped) {
-        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) jumped.value = null }
-    }
-    return jumped
 }
 
 /** [DRAWER_WIDTH] of the window, at most the Material 3 maximum drawer width (360 dp). */

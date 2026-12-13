@@ -192,6 +192,43 @@ class ReaderMenuStyleTest {
     }
 
     @Test
+    fun `a reader scroll without a drag also clears the jump target at the end of the document`() {
+        val source = DocumentSource("web:wheel", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val markdown = "Intro.\n\n" + (1..60).joinToString("\n\n") { "## Section $it\n\nParagraph $it." }
+        val parsed = MarkdownParser().parse(markdown)
+        rule.setContent {
+            MdReaderTheme { SourcesScreen(SourcesState(document = OpenDocument(source, markdown, 0L, true)),
+                {}, {}, {}, {}, {}, {}) }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
+        val last = parsed.headings.last()
+        val penultimate = parsed.headings[parsed.headings.size - 2]
+        val reader = rule.onNodeWithTag("markdown-reader")
+        reader.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        openMenu()
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithTag("toc-${penultimate.blockIndex}").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasTestTag("toc-${penultimate.blockIndex}"))
+        rule.onNodeWithTag("toc-${penultimate.blockIndex}").performClick()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
+        openMenu()
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithTag("toc-${penultimate.blockIndex}").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("toc-${penultimate.blockIndex}").assertIsSelected()
+        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasTestTag("close-menu"))
+        rule.onNodeWithContentDescription("Close menu").performClick()
+        reader.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -300f) }
+        reader.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        openMenu()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("toc-${last.blockIndex}").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("toc-${last.blockIndex}").assertIsSelected()
+        rule.onNodeWithTag("toc-${penultimate.blockIndex}").assertIsNotSelected()
+    }
+
+    @Test
     fun `drawer keeps its scroll position across recreation instead of revealing the current section`() {
         val source = DocumentSource("web:restore", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
@@ -252,7 +289,8 @@ class ReaderMenuStyleTest {
         val row = rowLeft("toc-0")
         assertEquals(row, rowLeft("orientation-SYSTEM"), 0.5f)
         drawer.performScrollToNode(hasText("Local recent"))
-        rule.onNodeWithText("example.com/docs/recent.md", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("example.com", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("/docs/recent.md", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("On this device", useUnmergedTree = true).assertExists()
         val recent = rule.onNodeWithText("Web recent")
         assertEquals(row, recent.fetchSemanticsNode().boundsInRoot.left, 0.5f)
@@ -261,8 +299,12 @@ class ReaderMenuStyleTest {
     }
 
     @Test
-    fun `recent web sources drop the scheme and local or malformed ones have none`() {
-        assertEquals("github.com/o/r/README.md", recentWebSource("https://github.com/o/r/README.md"))
+    fun `recent web sources keep port, query and an http scheme, and local or malformed ones have none`() {
+        assertEquals(RecentWebSource("github.com", "/o/r/README.md"),
+            recentWebSource("https://github.com/o/r/README.md"))
+        assertEquals(RecentWebSource("example.com:8443", "/doc.md?ref=v2"),
+            recentWebSource("https://example.com:8443/doc.md?ref=v2"))
+        assertEquals(RecentWebSource("http://example.com", "/doc.md"), recentWebSource("http://example.com/doc.md"))
         assertEquals(null, recentWebSource("content://provider/document/7"))
         assertEquals(null, recentWebSource("not a url"))
     }

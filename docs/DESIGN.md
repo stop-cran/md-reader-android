@@ -299,7 +299,8 @@ only the reading viewport (and so the handle) keeps to the safe-drawing area,
 so a closed drawer is fully off-screen in every orientation and never peeks
 into a start-side cutout or bar inset (#78). The sheet is 90% of the window
 width, at most Material's 360 dp drawer width, and pads its content by the
-system-bar and cutout insets. Physical-phone sizing/tuning remains #10.
+system-bar and cutout insets of its left and vertical edges only; its right edge
+lies inside the window, so a right-side cutout or navigation bar never narrows it. Physical-phone sizing/tuning remains #10.
 
 The scrollable drawer contains heading levels/TOC, slider, editable source line
 and percentage, System/Light/Dark theme, justified/left paragraph alignment,
@@ -312,8 +313,10 @@ current section is the last heading at or above the reader's first visible block
 (`MarkdownDocument.headingIndexAt`). At the end of a scrolled document the final
 headings can never reach the top, so there the latest drawer jump target (Contents
 or Go to) counts while it is still visible, and otherwise the last visible block
-does. A user drag of the reader clears that jump target, so the highlight then
-follows the reader again (#78). Its contents entry gets a navigation-drawer-item style
+does. A user scroll of the reader clears that jump target, so the highlight then
+follows the reader again (#78): a drag, even one that cannot move the list at the
+end, or any other move of the reader (TalkBack, keyboard, mouse wheel) that the
+jump itself did not make, judged once the jump's scroll has been measured. Its contents entry gets a navigation-drawer-item style
 secondary-container indicator and, when not fully visible on opening, is
 scrolled to a third of the drawer height. That scroll may move the drawer header
 (title, Close icon, status) out of view; scrim tap, swipe and Back still close the
@@ -329,7 +332,11 @@ item padding) and their content starts 16 dp further in, so section headers,
 notes, Contents labels, radio buttons, list-item icons, Go to fields and
 dividers line up. Sources, Open URL / manage recents, File and each recent
 document are Material 3 list items with a leading icon; a recent shows its web
-address without the scheme, or "On this device", as a single supporting line.
+address, or "On this device", as a single supporting line: the authority (with
+any port, and an http:// prefix for HTTP) and then the path and query. The
+authority is measured first and, when too long, loses its start, so the
+registrable end of the host stays visible; only the path is shortened in the
+middle.
 Go to line and Go to percentage are tonal buttons beside their fields, centered
 on the outline, and wrap below the field (end-aligned) when the field would be
 narrower than 120 dp times the font scale, so the floating label stays on one

@@ -114,7 +114,7 @@ internal fun ChoiceRow(label: String, selected: Boolean, modifier: Modifier = Mo
 
 /**
  * Material 3 list item for a drawer action or a recent document: leading icon, headline and an optional
- * single-line supporting text, on the drawer's own container color with a rounded ripple.
+ * single-line supporting content, on the drawer's own container color with a rounded ripple.
  */
 @Composable
 internal fun DrawerListItem(
@@ -122,23 +122,43 @@ internal fun DrawerListItem(
     headline: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    supporting: String? = null,
+    supporting: (@Composable () -> Unit)? = null,
 ) {
     ListItem(
         headlineContent = { Text(headline) },
         modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).clickable(onClick = onClick),
-        supportingContent = supporting?.let {
-            { Text(it, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-        },
+        supportingContent = supporting,
         leadingContent = { Icon(painterResource(icon), contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
 
-/** Web address of a recent document without its scheme, or null for a document on this device. */
-internal fun recentWebSource(sourceUrl: String): String? = runCatching { URI(sourceUrl) }.getOrNull()
+/** A recent document's web address split into its origin (no https://, http:// kept) and the rest. */
+internal data class RecentWebSource(val origin: String, val path: String)
+
+/** Web address of a recent document, or null for a document on this device. */
+internal fun recentWebSource(sourceUrl: String): RecentWebSource? = runCatching { URI(sourceUrl) }.getOrNull()
     ?.takeIf { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() }
-    ?.let { it.host + it.rawPath.orEmpty() }
+    ?.let { uri ->
+        RecentWebSource((if (uri.scheme == "http") "http://" else "") + uri.rawAuthority,
+            uri.rawPath.orEmpty() + uri.rawQuery?.let { "?" }.orEmpty())
+    }
+
+/**
+ * One line naming a recent document's source. The origin is measured first and, if it alone is too long, loses its
+ * start, so the registrable end of the host always shows; the path takes the rest, shortened in the middle (#78).
+ */
+@Composable
+internal fun RecentSourceLine(source: RecentWebSource?, onDevice: String) {
+    if (source == null) {
+        Text(onDevice, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Row {
+        Text(source.origin, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+        Text(source.path, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+    }
+}
 
 /**
  * Index into the headings of the reader's current section: the section of its first visible block. At the end of a
