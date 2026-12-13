@@ -34,7 +34,8 @@ boundaries when deviating and report what changed and why.
    unset for current main unless an explicit dependency needs a stacked branch.
    The child checks ownership and claims the issue before editing. The kickoff
    tells the child to send scope and plan questions to you with
-   `send_session_message` before asking the owner. (#68)
+   `send_session_message` before asking the owner, and to request a grant for
+   each Gradle run under the host limits in step 4. (#68)
 3. **Check plans and blockers.** Read the child's current `get_session` result
    before acting on its pending plan or question. Check scope, dependencies,
    acceptance coverage, validation and shared resources. Use the exact pending
@@ -55,15 +56,19 @@ boundaries when deviating and report what changed and why.
    unresolved cleanup keeps the AVD and ports unavailable until you settle it
    with the child or the owner. A restart needs the window reconfirmed. A child
    running a heavy build reports when the build finishes or fails.
-   **Host limits (owner-approved, #68):** at most 2 concurrent Gradle runs, at
-   most 1 full gate, and no full gate while an emulator runs. In coordinated
-   work, every Gradle run, including a reviewer's probe, starts only after your
-   explicit "granted now" for that run. On this host, run Gradle as
-   `.\gradlew.bat --no-daemon "-Dorg.gradle.jvmargs=-Xmx2g" <tasks>` with the
-   inherited JDK 17: never set `JAVA_HOME`, never run `gradlew --stop`. When
-   other work is queued behind an emulator window, check in with its child after
-   about 20 minutes and ask it to wrap up or justify an extension.
-   Delegate emulator launch, validation and shutdown
+   **Host limits (owner-approved, #68)** for the owner's Windows workstation,
+   which all sessions share: at most 2 concurrent Gradle runs, at most 1 full
+   gate, and no full gate while an emulator runs. Every Gradle run, including a
+   reviewer's probe, starts only after an explicit "granted now" for that run.
+   A child or reviewer requests it from you with `send_session_message`, naming
+   the tasks, and waits; a session with no coordinator asks the owner. Grant
+   within the limits above. Run Gradle as
+   `.\gradlew.bat --no-daemon "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" <tasks>`
+   (the property replaces the `gradle.properties` value, so it keeps the
+   encoding) with the inherited JDK 17: never set `JAVA_HOME`, never run
+   `gradlew --stop`. When other work is queued behind an emulator window, check
+   in with its child after about 20 minutes and ask it to wrap up or justify an
+   extension. Delegate emulator launch, validation and shutdown
    to its owning child using [android-emulator](../android-emulator/SKILL.md);
    an AVD name, port or existing process is not proof of ownership. Check each
    reported start/stop against the window; ask about an unannounced restart.
@@ -99,8 +104,8 @@ boundaries when deviating and report what changed and why.
    rule in [pr-workflow](../pr-workflow/SKILL.md) step 6, and the child only
    after its step 6 reflection or the recorded gap; an idle status alone does
    not show the reflection turn ran. Before archiving a child, check that its
-   closeout report names its reviewer sessions as archived, or why one is kept;
-   you cannot archive sessions the child created. (#68)
+   post-merge closeout report names its reviewer sessions as archived, or why
+   one is kept; you cannot archive sessions the child created. (#68)
    Preserve an unmerged PR/session or unresolved work and state the blocker.
    Link follow-up issues on the completed issue. If the merge applied or
    superseded a lesson entry still marked pending, correct its Outcome to the
@@ -118,8 +123,9 @@ each substantive report on the completed task's issue before archival. Batch
 lesson entries into their own guidance issue/worktree/PR rather than amending a
 merged product branch, linking those issue comments. Lesson-outcome
 reconciliation items (correcting Owner decision, Outcome or `later_effect` in
-`docs/skill-lessons.md`) go on the open guidance-track issue, not on an
-unrelated docs or product issue. (#68)
+`docs/skill-lessons.md`) go on the open guidance-track issue that owns lesson
+reconciliation (currently #38), not on an unrelated docs or product issue.
+(#68)
 
 Authoring improvements uses the installed methodology dependency named in the
 [maintenance instructions](../../instructions/ai-customization.instructions.md),
