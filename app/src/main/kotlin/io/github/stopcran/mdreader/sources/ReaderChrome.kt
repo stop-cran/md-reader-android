@@ -100,6 +100,16 @@ private const val CONTENTS_FIRST_ITEM = 2
 private const val CURRENT_SECTION_LIFT = 3f
 private data class ChromeContents(val document: MarkdownDocument? = null, val failed: Boolean = false)
 
+private fun parseContents(text: String, parse: (String) -> MarkdownDocument): ChromeContents = try {
+    ChromeContents(parse(text))
+} catch (failure: IllegalArgumentException) {
+    Log.e("ReaderChrome", "Invalid Markdown parser input", failure)
+    ChromeContents(failed = true)
+} catch (failure: IllegalStateException) {
+    Log.e("ReaderChrome", "Markdown source mapping failed", failure)
+    ChromeContents(failed = true)
+}
+
 @Composable
 internal fun ReaderChrome(
     state: SourcesState,
@@ -127,19 +137,7 @@ internal fun ReaderChrome(
     LaunchedEffect(visible) { if (visible) wanted = true }
     val parsed by produceState(ChromeContents(), text, wanted) {
         value = ChromeContents()
-        if (wanted) {
-            value = withContext(Dispatchers.Default) {
-                try {
-                    ChromeContents(parse(text))
-                } catch (failure: IllegalArgumentException) {
-                    Log.e("ReaderChrome", "Invalid Markdown parser input", failure)
-                    ChromeContents(failed = true)
-                } catch (failure: IllegalStateException) {
-                    Log.e("ReaderChrome", "Markdown source mapping failed", failure)
-                    ChromeContents(failed = true)
-                }
-            }
-        }
+        if (wanted) value = withContext(Dispatchers.Default) { parseContents(text, parse) }
     }
     val layoutDirection = LocalLayoutDirection.current
     // D-009 reserves the physical left edge, independent of the content's writing direction.
