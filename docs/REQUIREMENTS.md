@@ -36,6 +36,7 @@ Single source of the owner's requirements for later sessions. Copied verbatim fr
 - **Go-to number:** source line number plus percentage, sharing one source-position mapping with the slider.
 - **GitHub:** dedicated resolver (blob/raw/tree URLs, relative and root-relative links, `../`, encoded names, fragments, duplicate headings, branches containing slashes). Folder listings render as generated Markdown; Markdown files and folders open internally, other files via external handlers. Public GitHub first; private repos are out of scope for Stage 1.
 - **Touch:** tap link = follow; long-press link = copy; long-press text = select; a drag before the long-press threshold scrolls, even when it starts on a link.
+- **Screen orientation** (#76, owner request): a reader-menu setting System (default, follows the device as before) / Portrait / Landscape, persisted across restarts. Android 16+ ignores the restriction on large screens (smallest width ≥ 600 dp); phones honor it.
 
 ## Development process (owner request from #2, verbatim)
 

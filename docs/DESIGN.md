@@ -298,9 +298,10 @@ document identity closes it. Physical-phone sizing/tuning remains #10.
 
 The scrollable drawer contains heading levels/TOC, slider, editable source line
 and percentage, System/Light/Dark theme, justified/left paragraph alignment,
-recents and URL/file actions. Drawer styling follows Material 3 (#75): section
-headers use Title small in on-surface-variant with heading semantics; Theme and
-Paragraph alignment are radio groups of 56 dp rows whose whole row is the
+System/Portrait/Landscape screen orientation (#76), recents and URL/file
+actions. Drawer styling follows Material 3 (#75): section headers use Title
+small in on-surface-variant with heading semantics; Theme, Paragraph alignment
+and Screen orientation are radio groups of 56 dp rows whose whole row is the
 selectable radio target (the reusable `ChoiceRow` in `DrawerItems.kt`). The
 current section is the last heading at or above the reader's first visible block
 (`MarkdownDocument.headingIndexAt`). At the end of a scrolled document the final
@@ -328,14 +329,31 @@ through #6's existing per-visit callbacks. TOC/go-to changes position within the
 current visit; recents and URL/file actions remain explicit new roots.
 Reject out-of-range/malformed line/percentage input visibly, without navigation.
 
-System theme and justified paragraphs are defaults. Settings use application
+System theme, justified paragraphs and System orientation are defaults. Settings use application
 preferences, read synchronously on the main thread when the settings owner is
-created (two small keys), so the first frame and its Back handlers use the saved
+created (three small keys), so the first frame and its Back handlers use the saved
 theme with no loading gap; unknown or wrongly typed values fall back to
 defaults. Writes are ordered in the background and published only after a
 successful commit; write failure is logged and reported through source operation
-details. Both settings survive activity/process recreation. Theme follows the
-system only when System is selected. Source details and recents management
+details. All settings survive activity/process recreation. Theme follows the
+system only when System is selected. Orientation maps to the activity's
+requested orientation: System → `UNSPECIFIED` (the behavior before #76),
+Portrait → `SENSOR_PORTRAIT`, Landscape → `SENSOR_LANDSCAPE`; the sensor
+variants allow both sides of the forced orientation. It is applied in
+`onCreate` before the first frame, so a saved choice does not rotate the content
+after it appears, and again whenever the setting changes; both come from one
+lifecycle-scoped collector on `Main.immediate`, outside composition, so a change
+does not wait for a Compose frame. A change can recreate
+the activity, which keeps the reading position and navigation state like any
+rotation (D-008). With target SDK 36, Android 16+ ignores orientation requests
+on large screens (smallest width ≥ 600 dp); phones honor them. (#76)
+ViewModels are created with the activity's own Application, taken from its
+creation extras (`MainActivity.defaultViewModelProviderFactory`), never from
+the process-wide `AndroidViewModelFactory.getInstance` singleton, which keeps
+the first Application it saw. Production has one Application per process, but
+JVM tests create one per test, and a stale one binds settings and sources to an
+earlier test's preferences and database. (#76)
+Source details and recents management
 remain in the existing Sources sheet; normal reading has no persistent source
 notice, while loading/error/permission attention stays discoverable. (#7)
 

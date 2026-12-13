@@ -1,6 +1,7 @@
 package io.github.stopcran.mdreader
 
 import android.app.Application
+import android.content.pm.ActivityInfo
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -18,7 +19,7 @@ import org.robolectric.shadows.ShadowSharedPreferences
 @Config(sdk = [35])
 class ReaderSettingsTest {
     @Test
-    fun `theme and paragraph alignment survive a new settings owner`() {
+    fun `theme, paragraph alignment and orientation survive a new settings owner`() {
         val application = RuntimeEnvironment.getApplication()
         application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE).edit().clear().commit()
         val first = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
@@ -27,13 +28,15 @@ class ReaderSettingsTest {
         await { model.settings.value == ReaderSettings() }
         model.theme(ReaderTheme.DARK)
         model.justify(false)
-        await { model.settings.value == ReaderSettings(ReaderTheme.DARK, false) }
+        model.orientation(ReaderOrientation.LANDSCAPE)
+        val saved = ReaderSettings(ReaderTheme.DARK, false, ReaderOrientation.LANDSCAPE)
+        await { model.settings.value == saved }
         first.viewModelStore.clear()
         val second = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val restored = ViewModelProvider(second, ViewModelProvider.AndroidViewModelFactory(application))
             .get(ReaderSettingsViewModel::class.java)
-        await { restored.settings.value == ReaderSettings(ReaderTheme.DARK, false) }
-        assertEquals(ReaderSettings(ReaderTheme.DARK, false), restored.settings.value)
+        await { restored.settings.value == saved }
+        assertEquals(saved, restored.settings.value)
         second.viewModelStore.clear()
     }
 
@@ -55,7 +58,9 @@ class ReaderSettingsTest {
         val preferences = application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE)
         preferences.edit().clear().putString("theme", "SEPIA").commit()
         assertEquals(ReaderSettings(), load(application))
-        preferences.edit().clear().putInt("theme", 2).putString("justify", "no").commit()
+        preferences.edit().clear().putString("orientation", "REVERSE_PORTRAIT").commit()
+        assertEquals(ReaderSettings(), load(application))
+        preferences.edit().clear().putInt("theme", 2).putString("justify", "no").putInt("orientation", 1).commit()
         assertEquals(ReaderSettings(), load(application))
         preferences.edit().clear().commit()
     }
@@ -81,6 +86,10 @@ class ReaderSettingsTest {
             await { model.error.value != null }
             assertEquals(application.getString(R.string.settings_failed), model.error.value?.message)
             assertEquals(saved, model.settings.value)
+            model.errorShown()
+            model.orientation(ReaderOrientation.PORTRAIT)
+            await { model.error.value != null }
+            assertEquals(saved, model.settings.value)
         } finally {
             owner.viewModelStore.clear()
             // commit() is shadowed to fail here; apply() still clears the file for later tests.
@@ -101,6 +110,16 @@ class ReaderSettingsTest {
     class FailedPreferencesCommit : ShadowSharedPreferences.ShadowSharedPreferencesEditorImpl() {
         @Implementation
         override fun commit(): Boolean = false
+    }
+
+    @Test
+    fun `orientation choices map to the activity's requested orientation`() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, ReaderOrientation.SYSTEM.requestedOrientation())
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, ReaderOrientation.PORTRAIT.requestedOrientation())
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ReaderOrientation.LANDSCAPE.requestedOrientation(),
+        )
     }
 
     @Test

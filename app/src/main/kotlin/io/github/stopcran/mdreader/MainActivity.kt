@@ -26,12 +26,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import io.github.stopcran.mdreader.sources.SourcesScreen
 import io.github.stopcran.mdreader.sources.SourcesViewModel
 import androidx.compose.runtime.getValue
 import io.github.stopcran.mdreader.core.github.LinkTarget
 
 class MainActivity : ComponentActivity() {
+    // The default factory routes Application-only ViewModels through AndroidViewModelFactory.getInstance, a
+    // process-wide singleton that keeps the first Application it saw; the creation extras carry this one's.
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory =
+        ViewModelProvider.AndroidViewModelFactory()
     private val sources by lazy { ViewModelProvider(this)[SourcesViewModel::class.java] }
     private val readerSettings by lazy { ViewModelProvider(this)[ReaderSettingsViewModel::class.java] }
     private val documentPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -49,6 +55,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Main.immediate applies the saved value synchronously here, before the first frame, so a forced
+        // orientation does not first show, then rotate, the content; later changes follow without a frame.
+        lifecycleScope.launch { readerSettings.settings.collect { applyOrientation(it.orientation) } }
         setContent {
             val settings by readerSettings.settings.collectAsStateWithLifecycle()
             val settingsError by readerSettings.error.collectAsStateWithLifecycle()
@@ -73,17 +82,7 @@ class MainActivity : ComponentActivity() {
                     ReaderTheme.LIGHT -> false
                     ReaderTheme.DARK -> true
                 }
-                LaunchedEffect(state.document != null, dark, buttons) {
-                    WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = !dark
-                        isAppearanceLightNavigationBars = !dark
-                        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                        show(WindowInsetsCompat.Type.statusBars())
-                        // Hiding bars in gesture mode would disable system edge Back (immersive policy), D-009.
-                        if (state.document != null && buttons) hide(WindowInsetsCompat.Type.navigationBars())
-                        else show(WindowInsetsCompat.Type.navigationBars())
-                    }
-                }
+                SystemBars(hasDocument = state.document != null, dark = dark, buttons = buttons)
                 SourcesScreen(
                     state, sources::open, ::pickDocument, ::pickFolder, ::openLink,
                     sources::removeRecent, sources::clearRecents,
@@ -94,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     onTheme = readerSettings::theme,
                     onJustify = readerSettings::justify,
+                    onOrientation = readerSettings::orientation,
                     linkText = sources::linkText,
                     onRetryImages = sources::retryImages,
                 )
@@ -110,6 +110,27 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         sources.accept(intent)
+    }
+
+    @Composable
+    private fun SystemBars(hasDocument: Boolean, dark: Boolean, buttons: Boolean) {
+        LaunchedEffect(hasDocument, dark, buttons) {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                show(WindowInsetsCompat.Type.statusBars())
+                // Hiding bars in gesture mode would disable system edge Back (immersive policy), D-009.
+                if (hasDocument && buttons) hide(WindowInsetsCompat.Type.navigationBars())
+                else show(WindowInsetsCompat.Type.navigationBars())
+            }
+        }
+    }
+
+    /** A changed request may rotate and recreate the activity; reading state survives it as any rotation (D-008). */
+    private fun applyOrientation(orientation: ReaderOrientation) {
+        val requested = orientation.requestedOrientation()
+        if (requestedOrientation != requested) requestedOrientation = requested
     }
 
     private fun pickDocument() {

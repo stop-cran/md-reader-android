@@ -72,6 +72,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.stopcran.mdreader.R
+import io.github.stopcran.mdreader.ReaderOrientation
 import io.github.stopcran.mdreader.ReaderSettings
 import io.github.stopcran.mdreader.ReaderTheme
 import io.github.stopcran.mdreader.core.markdown.MarkdownDocument
@@ -116,6 +117,7 @@ internal fun ReaderChrome(
     onSources: () -> Unit,
     onOpen: (String) -> Unit,
     onPick: () -> Unit,
+    onOrientation: (ReaderOrientation) -> Unit = {},
     parse: (String) -> MarkdownDocument = { MarkdownParser().parse(it) },
     content: @Composable () -> Unit,
 ) {
@@ -147,6 +149,7 @@ internal fun ReaderChrome(
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                         if (visible) {
                             DrawerContents(state, parsed, listState, jumped, settings, onTheme, onJustify,
+                                onOrientation,
                                 onSources = { scope.launch { drawer.close(); onSources() } },
                                 onOpen = { url -> scope.launch { drawer.close(); onOpen(url) } },
                                 onPick = { scope.launch { drawer.close(); onPick() } },
@@ -248,6 +251,7 @@ private fun DrawerContents(
     settings: ReaderSettings,
     onTheme: (ReaderTheme) -> Unit,
     onJustify: (Boolean) -> Unit,
+    onOrientation: (ReaderOrientation) -> Unit,
     onSources: () -> Unit,
     onOpen: (String) -> Unit,
     onPick: () -> Unit,
@@ -285,7 +289,7 @@ private fun DrawerContents(
             }
         }
         item {
-            DisplaySettings(settings, onTheme, onJustify)
+            DisplaySettings(settings, onTheme, onJustify, onOrientation)
             HorizontalDivider()
             SectionHeader(stringResource(R.string.recent_documents))
             TextButton(onClick = onSources) { Text(stringResource(R.string.open_sources)) }
@@ -314,7 +318,12 @@ private fun DrawerHeader(state: SourcesState, onClose: () -> Unit, onSources: ()
 }
 
 @Composable
-private fun DisplaySettings(settings: ReaderSettings, onTheme: (ReaderTheme) -> Unit, onJustify: (Boolean) -> Unit) {
+private fun DisplaySettings(
+    settings: ReaderSettings,
+    onTheme: (ReaderTheme) -> Unit,
+    onJustify: (Boolean) -> Unit,
+    onOrientation: (ReaderOrientation) -> Unit,
+) {
     SectionHeader(stringResource(R.string.theme))
     Column(Modifier.selectableGroup()) {
         ReaderTheme.entries.forEach { theme ->
@@ -329,6 +338,18 @@ private fun DisplaySettings(settings: ReaderSettings, onTheme: (ReaderTheme) -> 
     Column(Modifier.selectableGroup()) {
         ChoiceRow(stringResource(R.string.justified), settings.justify) { onJustify(true) }
         ChoiceRow(stringResource(R.string.left_aligned), !settings.justify) { onJustify(false) }
+    }
+    SectionHeader(stringResource(R.string.screen_orientation))
+    Column(Modifier.selectableGroup()) {
+        ReaderOrientation.entries.forEach { orientation ->
+            ChoiceRow(stringResource(when (orientation) {
+                ReaderOrientation.SYSTEM -> R.string.orientation_system
+                ReaderOrientation.PORTRAIT -> R.string.orientation_portrait
+                ReaderOrientation.LANDSCAPE -> R.string.orientation_landscape
+            }), settings.orientation == orientation, Modifier.testTag("orientation-${orientation.name}")) {
+                onOrientation(orientation)
+            }
+        }
     }
 }
 
