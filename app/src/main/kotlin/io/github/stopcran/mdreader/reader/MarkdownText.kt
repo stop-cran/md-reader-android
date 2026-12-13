@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,6 +38,9 @@ private class LinkLayout {
     var result: TextLayoutResult? = null
 }
 
+/** What copying a link puts on the clipboard; also names the TalkBack copy action (D-010). */
+internal val LocalLinkText = compositionLocalOf<(String) -> String> { { it } }
+
 @Composable
 internal fun ReaderText(
     content: MarkdownText,
@@ -50,13 +54,14 @@ internal fun ReaderText(
     val currentOpen by rememberUpdatedState(onOpen)
     val currentCopy by rememberUpdatedState(onCopy)
     val text = annotatedText(content)
+    val linkText = LocalLinkText.current
     val actions = content.links.flatMap { link ->
         listOf(
             CustomAccessibilityAction(stringResource(R.string.open_link, link.target)) {
                 currentOpen(link.target)
                 true
             },
-            CustomAccessibilityAction(stringResource(R.string.copy_link, link.target)) {
+            CustomAccessibilityAction(stringResource(R.string.copy_link, linkText(link.target))) {
                 currentCopy(link.target)
                 true
             },
