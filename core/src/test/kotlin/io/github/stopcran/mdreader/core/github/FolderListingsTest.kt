@@ -114,6 +114,17 @@ class FolderListingsTest {
     }
 
     @Test
+    fun `supplementary format characters in the location are replaced as one character`() {
+        // U+E0001 LANGUAGE TAG is Cf but encoded as a surrogate pair.
+        val tag = "\uDB40\uDC01"
+        val nested = GitHubLocation("o", "r", "ma${tag}in", "dir/su${tag}b")
+        val markdown = FolderListings.markdown(nested, listing("[]", nested.path), null)
+        assertEquals("su\uFFFDb", FolderListings.title(nested))
+        assertFalse(markdown, markdown.contains(tag))
+        assertTrue(markdown, markdown.contains("ma\uFFFDin") && markdown.contains("dir\\/su\uFFFDb"))
+    }
+
+    @Test
     fun `malformed shapes and file responses are distinguished`() {
         listOf("{", "[1,", "\"text\"", "{\"type\":\"dir\"}", "null").forEach { body ->
             assertThrows(body, IllegalArgumentException::class.java) { FolderListings.parse(body, "") }
