@@ -1,6 +1,5 @@
 package io.github.stopcran.mdreader
 
-import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -83,12 +82,10 @@ class MainActivityRestoreTest {
         release.countDown()
         held.get(10, TimeUnit.SECONDS)
         val job = sources.viewModelScope.coroutineContext[Job]!!
-        try {
-            composeRule.waitUntil(5000) { job.children.none { !it.isCompleted } }
-        } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("Unfinished: ${job.children.filter { !it.isCompleted }.toList()}, " +
-                "loading=${sources.state.value.loading}, error=${sources.state.value.error}", timeout)
-        }
+        pumpMainUntil({
+            "Unfinished: ${job.children.filter { !it.isCompleted }.toList()}, " +
+                "loading=${sources.state.value.loading}, error=${sources.state.value.error}"
+        }) { job.children.none { !it.isCompleted } }
         composeRule.runOnIdle {
             assertFalse(activity.isFinishing)
             assertFalse(activity.isDestroyed)

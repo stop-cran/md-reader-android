@@ -1,6 +1,5 @@
 package io.github.stopcran.mdreader
 
-import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -60,17 +59,17 @@ class MainActivityTest {
         val settings = ViewModelProvider(activity)[ReaderSettingsViewModel::class.java]
         val previous = settings.settings.value
         composeRule.runOnUiThread { sources.open(source) }
-        composeRule.waitUntil(5000) { sources.state.value.document != null && !sources.state.value.loading }
+        pumpMainUntil({ "Document did not open: ${sources.state.value.copy(document = null)}" }) {
+            sources.state.value.document != null && !sources.state.value.loading
+        }
         composeRule.onNodeWithTag("reader-menu-handle").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithTag("reader-drawer").performScrollToNode(hasText("Dark"))
         composeRule.onNodeWithText("Dark").performScrollTo().performClick()
         val message = activity.getString(R.string.settings_failed)
-        try {
-            composeRule.waitUntil(5000) { sources.state.value.error == message && settings.error.value == null }
-        } catch (timeout: ComposeTimeoutException) {
-            throw AssertionError("sources.error=${sources.state.value.error}, settings.error=" +
-                "${settings.error.value}, settings=${settings.settings.value}, previous=$previous", timeout)
-        }
+        pumpMainUntil({
+            "sources.error=${sources.state.value.error}, settings.error=${settings.error.value}, " +
+                "settings=${settings.settings.value}, previous=$previous"
+        }) { sources.state.value.error == message && settings.error.value == null }
         composeRule.runOnIdle { assertEquals(previous, settings.settings.value) }
         composeRule.onNodeWithTag("reader-drawer").performScrollToIndex(0)
         composeRule.onNodeWithText("Close menu").performClick()

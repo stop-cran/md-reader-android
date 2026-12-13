@@ -683,7 +683,8 @@ class SourcesScreenTest {
     private fun assertUnclipped(interaction: SemanticsNodeInteraction) {
         val node = interaction.fetchSemanticsNode()
         val visible = node.boundsInRoot
-        assertTrue("Clipped bounds $visible vs laid-out size ${node.size}",
+        assertTrue("Clipped bounds $visible vs laid-out size ${node.size} at ${node.positionInRoot}, " +
+            "parent ${node.parent?.boundsInRoot}, tag ${node.config.getOrNull(SemanticsProperties.TestTag)}",
             !visible.isEmpty && visible.width >= node.size.width - 1f && visible.height >= node.size.height - 1f)
     }
 
