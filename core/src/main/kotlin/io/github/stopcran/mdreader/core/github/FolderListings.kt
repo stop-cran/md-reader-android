@@ -90,11 +90,13 @@ object FolderListings {
 
     /**
      * Untrusted location text for display: control and format (bidi, zero-width) characters, which entries omit,
-     * are shown as U+FFFD, since a title, ref or path cannot be omitted.
+     * are shown as U+FFFD, since a title, ref or path cannot be omitted. Classified by code point, so supplementary
+     * format characters (e.g. U+E0001) are caught too.
      */
     private fun visible(text: String): String = buildString {
-        text.forEach { character ->
-            append(if (character.isISOControl() || Character.getType(character) == FORMAT) '\uFFFD' else character)
+        text.codePoints().forEach { point ->
+            if (Character.isISOControl(point) || Character.getType(point) == FORMAT) append('\uFFFD')
+            else appendCodePoint(point)
         }
     }
 
