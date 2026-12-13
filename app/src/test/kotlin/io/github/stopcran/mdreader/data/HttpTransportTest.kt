@@ -198,78 +198,6 @@ class HttpTransportTest {
                         streaming.complete(Unit)
                         repeat(1_000_000) { output.write(0); output.flush(); Thread.sleep(50) }
                     }
-
-                    private class ConnectingConnection : HttpURLConnection(URI("http://127.0.0.1/image.png").toURL()) {
-                        val connecting = CompletableDeferred<Unit>()
-                        val disconnected = CompletableDeferred<Unit>()
-                        val releaseConnect = CountDownLatch(1)
-                        val readHeaders = AtomicBoolean()
-
-                        override fun connect() {
-                            connecting.complete(Unit)
-                            check(releaseConnect.await(10, TimeUnit.SECONDS)) { "Test did not release connect" }
-                            connected = true
-                        }
-
-                        override fun getResponseCode(): Int {
-                            if (!connected) connect()
-                            readHeaders.set(true)
-                            return HTTP_NOT_MODIFIED
-                        }
-
-                        override fun disconnect() {
-                            disconnected.complete(Unit)
-                        }
-
-                        override fun usingProxy(): Boolean = false
-                    }
-
-                    private class StalledResponse : AutoCloseable {
-                        private val listener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
-                        private val peer = AtomicReference<Socket?>()
-                        val url = "http://127.0.0.1:${listener.localPort}/i.png"
-                        val peerClosed = CompletableDeferred<Boolean>()
-
-                        init {
-                            Thread {
-                                try {
-                                    listener.accept().use { socket ->
-                                        peer.set(socket)
-                                        socket.soTimeout = 10_000
-                                        val input = socket.getInputStream().bufferedReader()
-                                        input.lineSequence().first { it.isEmpty() }
-                                        // This close-delimited body lets the host JDK disconnect during a blocked read.
-                                        val headers = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n" +
-                                            "Connection: close\r\n\r\n"
-                                        socket.getOutputStream().apply { write(headers.toByteArray()); flush() }
-                                        val closed = try {
-                                            input.read() == -1
-                                        } catch (failure: SocketException) {
-                                            // The server keeps its end open until the assertion or teardown.
-                                            failure.message?.contains("reset", ignoreCase = true) == true
-                                        }
-                                        peerClosed.complete(closed)
-                                    }
-                                } catch (failure: IOException) {
-                                    peerClosed.completeExceptionally(failure)
-                                } catch (failure: NoSuchElementException) {
-                                    peerClosed.completeExceptionally(failure)
-                                }
-                            }.apply { isDaemon = true; start() }
-                        }
-
-                        override fun close() {
-                            listener.close()
-                            peer.get()?.close()
-                        }
-                    }
-
-                    private fun Thread.isInSocketBodyRead(): Boolean {
-                        val frames = stackTrace
-                        val reads = frames.filter { it.methodName == "read" }
-                        return reads.any { it.className.endsWith(".GuardedInputStream") } &&
-                            reads.any { it.className == "java.net.Socket\$SocketInputStream" }
-                    }
                 } catch (_: IOException) {
                     closed.complete(true)
                 } catch (_: InterruptedException) {
@@ -305,4 +233,74 @@ class HttpTransportTest {
             response.get(10, TimeUnit.SECONDS)
         }
     }
+}
+
+private class ConnectingConnection : HttpURLConnection(URI("http://127.0.0.1/image.png").toURL()) {
+    val connecting = CompletableDeferred<Unit>()
+    val disconnected = CompletableDeferred<Unit>()
+    val releaseConnect = CountDownLatch(1)
+    val readHeaders = AtomicBoolean()
+
+    override fun connect() {
+        connecting.complete(Unit)
+        check(releaseConnect.await(10, TimeUnit.SECONDS)) { "Test did not release connect" }
+        connected = true
+    }
+
+    override fun getResponseCode(): Int {
+        if (!connected) connect()
+        readHeaders.set(true)
+        return HTTP_NOT_MODIFIED
+    }
+
+    override fun disconnect() {
+        disconnected.complete(Unit)
+    }
+
+    override fun usingProxy(): Boolean = false
+}
+
+private class StalledResponse : AutoCloseable {
+    private val listener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+    private val peer = AtomicReference<Socket?>()
+    val url = "http://127.0.0.1:${listener.localPort}/i.png"
+    val peerClosed = CompletableDeferred<Boolean>()
+
+    init {
+        Thread {
+            try {
+                listener.accept().use { socket ->
+                    peer.set(socket)
+                    socket.soTimeout = 10_000
+                    val input = socket.getInputStream().bufferedReader()
+                    input.lineSequence().first { it.isEmpty() }
+                    // This close-delimited body lets the host JDK disconnect during a blocked read.
+                    val headers = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n" + "Connection: close\r\n\r\n"
+                    socket.getOutputStream().apply { write(headers.toByteArray()); flush() }
+                    val closed = try {
+                        input.read() == -1
+                    } catch (failure: SocketException) {
+                        // The server keeps its end open until the assertion or teardown.
+                        failure.message?.contains("reset", ignoreCase = true) == true
+                    }
+                    peerClosed.complete(closed)
+                }
+            } catch (failure: IOException) {
+                peerClosed.completeExceptionally(failure)
+            } catch (failure: NoSuchElementException) {
+                peerClosed.completeExceptionally(failure)
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    override fun close() {
+        listener.close()
+        peer.get()?.close()
+    }
+}
+
+private fun Thread.isInSocketBodyRead(): Boolean {
+    val reads = stackTrace.filter { it.methodName == "read" }
+    return reads.any { it.className.endsWith(".GuardedInputStream") } &&
+        reads.any { it.className == "java.net.Socket\$SocketInputStream" }
 }
