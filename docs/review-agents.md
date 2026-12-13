@@ -65,7 +65,7 @@ behavioral change described as "wording" is not an exception.
 
 ## Reviewer-session probes
 
-Profiles stay read-only. The reviewer session may test a plausible finding with a bounded probe before posting it: session scratch or a detached temporary worktree at the reviewed SHA outside the author's checkout, local SDK settings, a targeted test or isolated harness only, after checking free RAM and other sessions' Gradle/emulator activity. Every Gradle run, emulator or full gate needs the coordinator's grant and follows the host limits and flags in [coordinator](../.github/skills/coordinator/SKILL.md) step 4 (#68). Record input, command, result and what the probe cannot establish; remove only the reviewer's own scratch. Mark an untested finding "hypothesis, not run". (#23, L-007)
+Profiles stay read-only. The reviewer session may test a plausible finding with a bounded probe before posting it: session scratch or a detached temporary worktree at the reviewed SHA outside the author's checkout, local SDK settings, a targeted test or isolated harness only, after checking free RAM and other sessions' Gradle/emulator activity. Every Gradle run, emulator or full gate follows the host limits and invocation in [coordinator](../.github/skills/coordinator/SKILL.md) step 4; in coordinated work it also needs the grant there, which the reviewer requests through the session that started it (#68). Record input, command, result and what the probe cannot establish; remove only the reviewer's own scratch. Mark an untested finding "hypothesis, not run". (#23, L-007)
 
 ## Rules for every profile
 

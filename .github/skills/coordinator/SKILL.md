@@ -58,15 +58,19 @@ boundaries when deviating and report what changed and why.
    running a heavy build reports when the build finishes or fails.
    **Host limits (owner-approved, #68)** for the owner's Windows workstation,
    which all sessions share: at most 2 concurrent Gradle runs, at most 1 full
-   gate, and no full gate while an emulator runs. Every Gradle run, including a
-   reviewer's probe, starts only after an explicit "granted now" for that run.
-   A child or reviewer requests it from you with `send_session_message`, naming
-   the tasks, and waits; a session with no coordinator asks the owner. Grant
-   within the limits above. Run Gradle as
-   `.\gradlew.bat --no-daemon "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" <tasks>`
-   (the property replaces the `gradle.properties` value, so it keeps the
-   encoding) with the inherited JDK 17: never set `JAVA_HOME`, never run
-   `gradlew --stop`. When other work is queued behind an emulator window, check
+   gate, and no full gate while an emulator runs. Grant runs within them.
+   **Coordinator conventions (#68)** on that host: every Gradle run by a
+   session you coordinate or by its reviewer, including a probe, starts only
+   after your explicit "granted now" for that run. A child requests it with
+   `send_session_message`, naming the tasks, and waits; its reviewer requests
+   through the child, which relays. A session outside coordinated work follows
+   the limits and the invocation below and checks `get_sessions_status` for
+   other Gradle or emulator activity before starting. Run Gradle as
+   `.\gradlew.bat --no-daemon "-Dorg.gradle.jvmargs=-Xmx2g" <tasks>` with the
+   inherited JDK 17: never set `JAVA_HOME` (a JBR 25 run failed
+   `HttpTransportTest` as an environment error), never run `gradlew --stop`
+   (daemons are shared across worktrees, so it kills other sessions' builds).
+   When other work is queued behind an emulator window, check
    in with its child after about 20 minutes and ask it to wrap up or justify an
    extension. Delegate emulator launch, validation and shutdown
    to its owning child using [android-emulator](../android-emulator/SKILL.md);

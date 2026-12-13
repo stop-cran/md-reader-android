@@ -167,7 +167,7 @@ the only evidence.
 - Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
 - Outcome: not applied (pending owner approval) — drafted in `docs/review-agents.md` Reviewer-session probes, limited to steps supported by observed runs.
 - Later effect (later_effect): unknown; no later probe under the proposed guidance.
-  - 2026-12-13, #68: probes now need a grant for every Gradle run, not only for an emulator or full gate, under the host limits and flags in coordinator step 4 (L-049). Effect unknown.
+  - 2026-12-13, #68: in coordinated work, probes now need a grant for every Gradle run, not only for an emulator or full gate, under the host limits and invocation in coordinator step 4 (L-049). Effect unknown.
 
 ### L-008 Explain comment-only review without changing identity (2026-12-12)
 - Skill/file: `pr-workflow`, step 5.4.
@@ -591,13 +591,13 @@ the only evidence.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
 - Later effect (later_effect): unknown; no kickoff has used the new instruction.
 
-### L-049 Owner-approved host limits for Gradle and emulator (2026-12-13)
+### L-049 Owner-approved host limits and coordinator Gradle conventions (2026-12-13)
 - Skill/file: `coordinator`, Coordinate resources (maintained rule); `pr-workflow` step 4, `android-emulator` build line and `docs/review-agents.md` probes link to it.
-- Observed: per the [#68 body][issue-68], host free memory fell to about 1.0 GiB with the emulator up and to about 1.4 GiB during one full gate. Values reported by the coordinator, not re-measured here.
+- Observed: per the [#68 body][issue-68], host free memory fell to about 1.0 GiB with the emulator up and to about 1.4 GiB during one full gate. Values reported by the coordinator, not re-measured here. A full gate run under JBR 25 instead of the inherited JDK 17 failed `HttpTransportTest` as an environment error, and one session's `gradlew --stop` killed other sessions' builds because daemons are shared across worktrees ([#23 author reflection][ref-23-jdk], [#23 coordinator reflection][ref-23-stop]).
 - Expected: parallel sessions keep the host responsive without each run negotiating limits anew.
-- Proposed: classification — missing recurring guidance; the evidence and owner approval that step 4 required for a limit now exist. On the owner's shared Windows workstation: at most 2 concurrent Gradle runs, at most 1 full gate, no full gate while an emulator runs; every Gradle run needs an explicit "granted now" from the coordinator (from the owner when no coordinator runs), requested by message naming the tasks; run Gradle with `--no-daemon "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8"` and the inherited JDK 17, never set `JAVA_HOME`, never run `gradlew --stop`. The kickoff proposed `-Xmx2g` alone; `-Dfile.encoding=UTF-8` is added because the property replaces the `gradle.properties` value ([PR #71 Review B][pr71-review-b] item 7; not run). No free-memory threshold is set. Supersedes L-013's "no machine-wide limit"; L-013's record belongs to #38 and is not edited here.
-- Evidence: [#68 body][issue-68], item 3; L-013. The owner's form text for item 3 lists the three limits; the per-run grant and the invocation flags come from the coordinator's kickoff for the same item.
-- Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
+- Proposed: classification — missing recurring guidance; the evidence and owner approval that step 4 required for a limit now exist. Owner-approved limits on the owner's shared Windows workstation: at most 2 concurrent Gradle runs, at most 1 full gate, no full gate while an emulator runs. Coordinator conventions from the #68 kickoff: every Gradle run by a coordinated session or its reviewer needs an explicit "granted now", requested by message naming the tasks (a reviewer through its child); a session outside coordinated work follows the limits and invocation and checks `get_sessions_status` first; run Gradle with `--no-daemon "-Dorg.gradle.jvmargs=-Xmx2g"` and the inherited JDK 17, never set `JAVA_HOME`, never run `gradlew --stop`. The override drops `-Dfile.encoding=UTF-8` from `gradle.properties`; adding it back is unrun, so it is a follow-up on #68 ([PR #71 Review B][pr71-review-b] item 7; [follow-up][issue-68-encoding]). No free-memory threshold is set. Supersedes L-013's "no machine-wide limit"; L-013's record belongs to #38 and is not edited here.
+- Evidence: [#68 body][issue-68], item 3; [#23 author reflection][ref-23-jdk]; [#23 coordinator reflection][ref-23-stop]; L-013. The owner's form text for item 3 lists only the three limits; the per-run grant and the invocation are the coordinator's conventions, scoped to coordinated work by the coordinator on PR #71.
+- Owner decision: accepted for the three limits — see L-047; [#68 decision][issue-68-owner]. The per-run grant and invocation are coordinator conventions, not an owner decision; the owner's merge decision on PR #71 covers their wording.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
 - Later effect (later_effect): unknown; the coordinator reports using these limits before this change, but no run has used the written rule.
 
@@ -605,8 +605,8 @@ the only evidence.
 - Skill/file: `docs/review-agents.md`, Delta review (maintained rule); `coordinator` step 5 and `pr-workflow` step 5 link to it.
 - Observed: PRs #57, #59, #63 and #58 landed after rebases onto newer `main` with earlier gate and review results carried forward, as proposed in the [#43 author reflection][ref-43-reflection]. Delta review said only that an incomparable rebase needs a full review.
 - Expected: a rebase that changes nothing keeps its results; any other change reruns the gate and gets a delta review.
-- Proposed: classification — missing recurring guidance. Carry forward only when `git range-diff` shows every commit as `=`, the PR diff against the new base is byte-identical to that against the old base, the base change touches none of the PR's files or the requirements, design and guidance files it must follow, and required CI is green on the new head. The author records these checks on the PR in a carry-forward note; no new reviewer note is needed ([#30 reflection][ref-30-reflection]). The file-overlap condition goes beyond the owner's form text; PR #63's owner-decision comment used it in practice ([PR #71 Review B][pr71-review-b] item 1). Owner merge approval is not carried forward (L-047).
-- Evidence: [#43 reflection][ref-43-reflection]; [#30 reflection][ref-30-reflection]; [#68 body][issue-68], item 4; L-005, L-017.
+- Proposed: classification — missing recurring guidance. Carry forward only when `git range-diff` shows every commit as `=`, the PR diff against the new base is byte-identical to that against the old base, the base change touches none of the PR's files or the requirements, design and guidance files it must follow, and required CI is green on the new head. The author records these checks on the PR in a carry-forward note; no new reviewer note is needed, since owner item 4 carries reviews across a qualifying rebase (wording from the coordinator's input on PR #71). The file-overlap condition goes beyond the owner's form text; PR #63's owner-decision comment used it in practice ([PR #71 Review B][pr71-review-b] item 1). Owner merge approval is not carried forward (L-047).
+- Evidence: [#43 reflection][ref-43-reflection]; [#68 body][issue-68], item 4; [#68 decision][issue-68-owner], item 4; L-005, L-017.
 - Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
 - Later effect (later_effect): unknown; no rebase has used the written conditions.
@@ -683,5 +683,8 @@ the only evidence.
 [issue-68-owner]: https://github.com/stop-cran/md-reader-android/issues/68#issuecomment-7674507317
 [ref-30-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7674424112
 [pr71-review-b]: https://github.com/stop-cran/md-reader-android/pull/71#pullrequestreview-6320468017
+[issue-68-encoding]: https://github.com/stop-cran/md-reader-android/issues/68#issuecomment-7674739124
+[ref-23-jdk]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7667363153
+[ref-23-stop]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7673382779
 [ref-43-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7673545923
 [issue-38-move]: https://github.com/stop-cran/md-reader-android/issues/38#issuecomment-7674132116
