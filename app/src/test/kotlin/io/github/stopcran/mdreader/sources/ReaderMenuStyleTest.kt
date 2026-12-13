@@ -179,6 +179,7 @@ class ReaderMenuStyleTest {
         rule.onNodeWithTag("toc-${last.blockIndex}").assertIsNotSelected()
 
         // A user scroll ends the jump, even one that stays at the end: the highlight follows the reader again (#78).
+        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasTestTag("close-menu"))
         rule.onNodeWithContentDescription("Close menu").performClick()
         rule.onNodeWithTag("markdown-reader").performTouchInput { swipeUp() }
         openMenu()
