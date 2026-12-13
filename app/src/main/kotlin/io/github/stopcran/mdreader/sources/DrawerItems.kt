@@ -141,7 +141,7 @@ internal fun recentWebSource(sourceUrl: String): RecentWebSource? = runCatching 
     ?.takeIf { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() }
     ?.let { uri ->
         RecentWebSource((if (uri.scheme == "http") "http://" else "") + uri.rawAuthority,
-            uri.rawPath.orEmpty() + uri.rawQuery?.let { "?" }.orEmpty())
+            uri.rawPath.orEmpty() + uri.rawQuery?.let { "?$it" }.orEmpty())
     }
 
 /**
