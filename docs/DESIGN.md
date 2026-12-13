@@ -138,8 +138,11 @@ document until replacement succeeds, and cancelled operations cannot report
 late failures into newer openings. Source URL fragments remain separate
 initial-target metadata, percent-decoded once by the reader. The initial heading
 target is applied once per successful-opening token/identity/target, not again
-on refresh or failed replacement. In-document
-navigation and history: D-008.
+on refresh or failed replacement. Reading position, in-document
+navigation and history: [D-008](#d-008).
+
+<a id="d-008"></a>
+
 **D-008 Reading position and navigation history** — A reading position is
 pixel-free: the first visible block's source start offset and line, the fraction
 (0..1) of that block's rendered height scrolled past the top, the source-line
