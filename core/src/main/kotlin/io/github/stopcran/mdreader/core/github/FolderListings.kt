@@ -73,7 +73,7 @@ object FolderListings {
             else -> null
         }
         val valid = name != null && type != null && name !in listOf("", ".", "..") && '/' !in name &&
-            name.none(Char::isISOControl) && name.none { Character.getType(it) == FORMAT } &&
+            name.codePoints().noneMatch(::hidden) &&
             entry.string("path") == prefix + name && seen.add(name)
         return if (valid) FolderEntry(requireNotNull(name), requireNotNull(type)) else null
     }
@@ -90,15 +90,16 @@ object FolderListings {
 
     /**
      * Untrusted location text for display: control and format (bidi, zero-width) characters, which entries omit,
-     * are shown as U+FFFD, since a title, ref or path cannot be omitted. Classified by code point, so supplementary
-     * format characters (e.g. U+E0001) are caught too.
+     * are shown as U+FFFD, since a title, ref or path cannot be omitted.
      */
     private fun visible(text: String): String = buildString {
         text.codePoints().forEach { point ->
-            if (Character.isISOControl(point) || Character.getType(point) == FORMAT) append('\uFFFD')
-            else appendCodePoint(point)
+            if (hidden(point)) append('\uFFFD') else appendCodePoint(point)
         }
     }
+
+    /** Control or format (bidi, zero-width) code point; by code point so supplementary ones (e.g. U+E0001) count. */
+    private fun hidden(point: Int): Boolean = Character.isISOControl(point) || Character.getType(point) == FORMAT
 
     fun markdown(folder: GitHubLocation, listing: FolderListing, readme: Readme?): String = buildString {
         val place = GitHubPlace(folder, folder = true)

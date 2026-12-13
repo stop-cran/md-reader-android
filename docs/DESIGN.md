@@ -376,7 +376,8 @@ an unresolvable reason that is shown (never silently dropped).
   (`README.md` preferred) fetched from raw GitHub, or a notice when it is not
   valid Markdown text, fails to download or would exceed 10 MiB. Entry names are
   untrusted: empty, `.`/`..`, `/`-containing, control- or format-character
-  (bidi, zero-width), duplicate or
+  (bidi, zero-width; classified by code point, so supplementary ones such as
+  U+E0001 count), duplicate or
   path-mismatched entries are omitted, and every ASCII punctuation character in
   displayed text is backslash-escaped. The folder title (also the saved
   document title), repository, ref and path cannot be omitted, so their control
