@@ -701,19 +701,22 @@ class SourcesScreenTest {
 
 /**
  * Material3 1.5's Slider widens one internal layer by its thumb overhang and pads it back (measured at 2x font:
- * that layer 312 px, the slider and its track/thumb layer 292 px in a 292 px drawer), so its semantics size
- * exceeds the drawer although nothing is cut off. Check the outer slider and its innermost (drag, track and
- * thumb) layer instead.
+ * that layer 312 px, the slider and its track/thumb layer 292 px in a 292 px drawer), and its 48 dp touch target
+ * overhangs a 44 dp slider vertically, so its semantics size exceeds the drawer although nothing is cut off.
+ * Check that the innermost (drag, track and thumb) layer is unclipped and that the whole slider fits horizontally.
  */
 private fun SemanticsNodeInteractionsProvider.assertSliderUnclipped() {
     val node = onNodeWithTag("go-to-slider", useUnmergedTree = true).performScrollTo().fetchSemanticsNode()
     val parent = requireNotNull(node.parent).boundsInRoot
     val layers = node.layoutInfo.getModifierInfo()
-    listOf(layers.first(), layers.last()).forEach { layer ->
-        val bounds = layer.coordinates.boundsInRoot()
-        val size = layer.coordinates.size
-        assertTrue("Slider layer ${layer.modifier} clipped: $bounds vs $size in $parent",
-            !bounds.isEmpty && bounds.width >= size.width - 1f && bounds.height >= size.height - 1f &&
-                bounds.left >= parent.left - 0.5f && bounds.right <= parent.right + 0.5f)
-    }
+    val track = layers.last().coordinates
+    val trackBounds = track.boundsInRoot()
+    assertTrue("Slider track ${layers.last().modifier} clipped: $trackBounds vs ${track.size} in $parent",
+        !trackBounds.isEmpty && trackBounds.width >= track.size.width - 1f &&
+            trackBounds.height >= track.size.height - 1f)
+    val outer = layers.first().coordinates
+    val outerBounds = outer.boundsInRoot()
+    assertTrue("Slider ${layers.first().modifier} clipped horizontally: $outerBounds vs ${outer.size} in $parent",
+        outerBounds.width >= outer.size.width - 1f &&
+            outerBounds.left >= parent.left - 0.5f && outerBounds.right <= parent.right + 0.5f)
 }

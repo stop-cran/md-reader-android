@@ -1,5 +1,7 @@
 package io.github.stopcran.mdreader
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -13,18 +15,14 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
 import io.github.stopcran.mdreader.ReaderSettingsTest.FailedPreferencesCommit
-import io.github.stopcran.mdreader.core.reading.NavigationSession
-import io.github.stopcran.mdreader.core.reading.Visit
 import io.github.stopcran.mdreader.sources.SourcesViewModel
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
+import java.io.ByteArrayInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -35,27 +33,7 @@ class MainActivitySettingsTest {
     @get:Rule(order = 0)
     val storage = ResetAppStorage()
 
-    /** A local document can only be reopened from storage, so the Activity restores it at start-up. */
     @get:Rule(order = 1)
-    val savedDocument = object : ExternalResource() {
-        override fun before() {
-            val application = RuntimeEnvironment.getApplication() as MdReaderApplication
-            val executor = Executors.newSingleThreadExecutor()
-            try {
-                executor.submit {
-                    val document = application.documents.importLocal("content://tests/settings.md", "settings.md",
-                        "# Settings failure".toByteArray(), "text/markdown")
-                    val visit = Visit.opened("settings-visit", document.source.sourceUrl,
-                        document.source.identity, null, null)
-                    application.readingState.saveSession(NavigationSession().open(visit))
-                }.get(10, TimeUnit.SECONDS)
-            } finally {
-                executor.shutdown()
-            }
-        }
-    }
-
-    @get:Rule(order = 2)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
@@ -64,6 +42,12 @@ class MainActivitySettingsTest {
         val sources = ViewModelProvider(activity)[SourcesViewModel::class.java]
         val settings = ViewModelProvider(activity)[ReaderSettingsViewModel::class.java]
         val previous = settings.settings.value
+        // A local document opens through the Activity's own entry path, as from a file manager.
+        val uri = Uri.parse("content://tests/settings.md")
+        Shadows.shadowOf(activity.contentResolver).registerInputStreamSupplier(uri) {
+            ByteArrayInputStream("# Settings failure".toByteArray())
+        }
+        composeRule.runOnUiThread { sources.accept(Intent(Intent.ACTION_VIEW, uri)) }
         pumpMainUntil({ "Document did not open: ${sources.state.value.copy(document = null)}" }) {
             sources.state.value.document != null && !sources.state.value.loading
         }
