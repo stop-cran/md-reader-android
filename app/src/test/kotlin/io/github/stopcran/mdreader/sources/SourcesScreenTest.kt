@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -56,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import io.github.stopcran.mdreader.core.DocumentSource
 import io.github.stopcran.mdreader.data.OpenDocument
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -346,6 +348,8 @@ class SourcesScreenTest {
         val visible = rule.onNodeWithText("Open Sources for operation details.").fetchSemanticsNode().boundsInRoot
         val visibleDp = visible.height / rule.density.density
         assertTrue("Visible attention height: ${visibleDp}dp", visibleDp >= 48f)
+        assertUnclipped(rule.onNodeWithText("Open Sources for operation details."))
+        assertTrue("Visible attention width: ${visible.width}", visible.width >= 48f * rule.density.density)
     }
 
     @Test
@@ -530,6 +534,70 @@ class SourcesScreenTest {
     }
 
     @Test
+    @Config(sdk = [27])
+    fun `long press on ordinary text inside the handle selects without opening the drawer`() {
+        val source = DocumentSource("web:handle-selection", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val text = "selectable words ".repeat(300).trim()
+        rule.setContent {
+            MdReaderTheme {
+                SourcesScreen(SourcesState(document = OpenDocument(source, text, 0L, true)),
+                    {}, {}, {}, {}, {}, {})
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        val point = glyphInsideHandle(text)
+        rule.onRoot().performTouchInput { down(point) }
+        rule.mainClock.advanceTimeBy(800)
+        rule.onRoot().performTouchInput { up() }
+        rule.runOnIdle {
+            assertTrue("Selection handles must be shown", rule.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
+        }
+        rule.onNodeWithText("Close menu").assertDoesNotExist()
+    }
+
+    @Test
+    fun `early vertical swipe starting on a link inside the handle scrolls without following or opening`() {
+        val source = DocumentSource("web:handle-link-drag", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val label = "linked words ".repeat(300).trim()
+        val followed = mutableListOf<String>()
+        rule.setContent {
+            MdReaderTheme {
+                SourcesScreen(SourcesState(document = OpenDocument(source,
+                    "[$label](https://example.com/next.md)", 0L, true)),
+                    {}, {}, {}, { followed += it }, {}, {})
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        val point = glyphInsideHandle(label)
+        val reader = rule.onNodeWithTag("markdown-reader")
+        val before = reader.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        rule.onRoot().performTouchInput {
+            down(point)
+            moveTo(point - Offset(0f, 120f), delayMillis = 50)
+            up()
+        }
+        rule.mainClock.advanceTimeBy(800)
+        rule.runOnIdle { assertTrue("A link drag must not follow the link", followed.isEmpty()) }
+        val after = reader.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertTrue("The reader must scroll: $before -> $after", after > before)
+        rule.onNodeWithText("Close menu").assertDoesNotExist()
+    }
+
+    private fun glyphInsideHandle(text: String): Offset {
+        val interaction = rule.onNodeWithText(text)
+        val results = mutableListOf<TextLayoutResult>()
+        interaction.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.single()
+        val origin = interaction.fetchSemanticsNode().boundsInRoot.topLeft
+        val handle = rule.onNodeWithTag("reader-menu-handle").fetchSemanticsNode().boundsInRoot
+        return text.indices.asSequence().filter { !text[it].isWhitespace() }
+            .map { layout.getBoundingBox(it).center + origin }
+            .first { handle.contains(it) }
+    }
+
+    @Test
     fun `scrim tap dismisses the drawer`() {
         var backs = 0
         var dispatcher: OnBackPressedDispatcher? = null
@@ -586,12 +654,34 @@ class SourcesScreenTest {
     }
 
     @Test
+    fun `a new opening token or document identity closes an open drawer`() {
+        val source = DocumentSource("web:first", "https://example.com/first.md",
+            "https://example.com/first.md", null, "first.md")
+        var state by mutableStateOf(SourcesState(
+            document = OpenDocument(source, "# First", 0L, true), openingToken = "first",
+        ))
+        rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
+        openMenu()
+        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.runOnIdle { state = state.copy(openingToken = "reopened") }
+        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        openMenu()
+        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.runOnIdle {
+            state = state.copy(document = OpenDocument(source.copy(identity = "web:second"), "# Second", 0L, true))
+        }
+        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithText("Second").assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp-port")
     fun `handle and drawer controls are not clipped at double font scale`() {
         val source = DocumentSource("web:large", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
         val state = SourcesState(document = OpenDocument(source,
-            "# Heading\n\n" + (1..20).joinToString("\n\n") { "Paragraph $it." }, 0L, true))
+            "# Heading\n\n" + (1..20).joinToString("\n\n") { "Paragraph $it." }, 0L, true),
+            error = "Refresh failed")
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
@@ -604,6 +694,9 @@ class SourcesScreenTest {
         rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
         listOf("Go to line", "Go to percentage", "System", "Light", "Dark", "Justified", "Left aligned")
             .forEach { assertUnclipped(rule.onNodeWithText(it).performScrollTo()) }
+        listOf("go-to-line", "go-to-percent", "go-to-slider").forEach {
+            assertUnclipped(rule.onNodeWithTag(it, useUnmergedTree = true).performScrollTo())
+        }
     }
 
     @Test
@@ -635,7 +728,7 @@ class SourcesScreenTest {
 
     @Test
     fun `drawer parses each text once, reuses it on reopening and reparses a refresh`() {
-        val parsed = mutableListOf<String>()
+        val parsed = CopyOnWriteArrayList<String>()
         val source = DocumentSource("web:parse", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
         var text by mutableStateOf("# One")
@@ -649,12 +742,16 @@ class SourcesScreenTest {
         rule.runOnIdle { assertEquals(emptyList<String>(), parsed) }
         openMenu()
         rule.waitUntil(5000) { rule.runOnIdle { parsed.size == 1 } }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("One").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("One").assertIsDisplayed()
         rule.onNodeWithText("Close menu").performClick()
         openMenu()
         rule.onNodeWithText("Close menu").assertIsDisplayed()
         rule.runOnIdle { text = "# Two" }
         rule.waitUntil(5000) { rule.runOnIdle { parsed.size >= 2 } }
-        rule.waitForIdle()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Two").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Two").assertIsDisplayed()
+        rule.onNodeWithText("One").assertDoesNotExist()
         rule.runOnIdle { assertEquals(listOf("# One", "# Two"), parsed) }
     }
 

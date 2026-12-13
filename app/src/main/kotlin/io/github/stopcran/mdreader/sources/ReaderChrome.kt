@@ -222,6 +222,7 @@ private fun EdgeHandle(modifier: Modifier, onOpen: () -> Unit) {
         contentAlignment = AbsoluteAlignment.CenterLeft,
     ) {
         Box(Modifier.absolutePadding(left = 2.dp).size(4.dp, 48.dp)
+            .testTag("reader-menu-marker")
             .background(MaterialTheme.colorScheme.outline))
     }
 }
