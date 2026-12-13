@@ -354,7 +354,7 @@ class SourcesViewModel internal constructor(
         images.open(document)
     }
 
-    private fun reopen(url: String): OpenDocument = repository.cached(url) ?: repository.open(url)
+    private suspend fun reopen(url: String): OpenDocument = repository.cached(url) ?: repository.open(url)
 
     private fun persist(block: () -> Unit) {
         viewModelScope.launch(writer) {

@@ -10,6 +10,8 @@ import io.github.stopcran.mdreader.core.github.FolderRequest
 import io.github.stopcran.mdreader.core.github.GitHubApi
 import io.github.stopcran.mdreader.core.github.GitHubPlaces
 import io.github.stopcran.mdreader.core.github.Readme
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,10 +35,11 @@ data class GeneratedListing(val text: String, val complete: Boolean)
 /**
  * Public GitHub folders through the unauthenticated contents API (D-010). Like documents (D-006), a slash ref needs
  * exactly one ref/path split that GitHub confirms as a folder; each split costs one API request, which also returns
- * the listing. A repository root uses its default branch.
+ * the listing. A repository root uses its default branch. Requests are cancellable: cancelling the caller closes the
+ * in-flight request and issues no further one (#60).
  */
 class GitHubFolders(private val http: HttpTransport) {
-    fun load(folder: FolderRequest): FolderContents {
+    suspend fun load(folder: FolderRequest): FolderContents {
         val request = folder.copy(owner = folder.owner.lowercase(), repository = folder.repository.lowercase())
         val api = apiBase(request.owner, request.repository)
         val candidates = request.refAndPath?.let { tail ->
@@ -50,7 +53,7 @@ class GitHubFolders(private val http: HttpTransport) {
         val files = mutableListOf<GitHubLocation>()
         candidates.forEach { (ref, path) ->
             val location = GitHubLocation(request.owner, request.repository, ref, path)
-            val response = http.get(contentsUrl(location), PublicGitHubResolver.API_HEADERS)
+            val response = request(contentsUrl(location), PublicGitHubResolver.API_HEADERS)
             GitHubApi.check(response.status)
             if (response.status == GitHubApi.OK) {
                 when (val parsed = FolderListings.parse(response.bytes.toString(Charsets.UTF_8), path)) {
@@ -67,15 +70,15 @@ class GitHubFolders(private val http: HttpTransport) {
     }
 
     /** Conditional listing request for refresh; the caller interprets 304 and failures. */
-    fun fetch(location: GitHubLocation, headers: Map<String, String>): HttpResult =
-        http.get(contentsUrl(location), PublicGitHubResolver.API_HEADERS + headers)
+    suspend fun fetch(location: GitHubLocation, headers: Map<String, String>): HttpResult =
+        request(contentsUrl(location), PublicGitHubResolver.API_HEADERS + headers)
 
     /**
      * Generated listing with the folder README below it. README failures are shown in the listing rather than
      * failing it; the result stays within [DocumentPolicy.MAX_BYTES]. A temporary README failure (network or HTTP
      * error) makes the listing incomplete, so it must not replace a complete saved copy (D-010).
      */
-    fun markdown(location: GitHubLocation, listing: FolderListing): GeneratedListing {
+    suspend fun markdown(location: GitHubLocation, listing: FolderListing): GeneratedListing {
         val name = FolderListings.readmeName(listing)
         val readme = name?.let { readme(location, it) }
         val text = FolderListings.markdown(location, listing, readme?.first)
@@ -89,14 +92,16 @@ class GitHubFolders(private val http: HttpTransport) {
     }
 
     /** The README and whether that outcome is final (shown, or permanently not showable). */
-    private fun readme(location: GitHubLocation, name: String): Pair<Readme, Boolean> = try {
-        val response = http.get(GitHubPlaces.rawFileUrl(location, name), emptyMap())
+    private suspend fun readme(location: GitHubLocation, name: String): Pair<Readme, Boolean> = try {
+        val response = request(GitHubPlaces.rawFileUrl(location, name), emptyMap())
         if (response.status == GitHubApi.OK) {
             Readme.Shown(name, DocumentPolicy.decode(response.bytes, response.contentType)) to true
         } else {
             Readme.Unavailable(name, "download failed (HTTP ${response.status})") to false
         }
     } catch (failure: IOException) {
+        // A transfer interrupted by cancellation is not an unavailable README.
+        currentCoroutineContext().ensureActive()
         Readme.Unavailable(name, failure.message ?: "download failed") to false
     } catch (failure: CharacterCodingException) {
         Readme.Unavailable(name, failure.message ?: "it is not UTF-8 text") to true
@@ -105,8 +110,8 @@ class GitHubFolders(private val http: HttpTransport) {
     }
 
     /** A root URL that is not a repository (an unlisted github.com page) is opened externally instead. */
-    private fun defaultBranch(api: String, folder: FolderRequest): String {
-        val response = http.get(api, PublicGitHubResolver.API_HEADERS)
+    private suspend fun defaultBranch(api: String, folder: FolderRequest): String {
+        val response = request(api, PublicGitHubResolver.API_HEADERS)
         GitHubApi.check(response.status)
         if (response.status == GitHubApi.NOT_FOUND) {
             throw OpenExternally("https://github.com/${DocumentSources.encode(folder.owner)}/" +
@@ -122,6 +127,11 @@ class GitHubFolders(private val http: HttpTransport) {
         return requireNotNull(branch?.takeIf { it.isString && it.content.isNotBlank() }?.content) {
             "GitHub repository has no default branch"
         }
+    }
+
+    private suspend fun request(url: String, headers: Map<String, String>): HttpResult {
+        currentCoroutineContext().ensureActive()
+        return http.getCancellable(url, headers)
     }
 
     private fun apiBase(owner: String, repository: String) =

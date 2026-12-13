@@ -212,7 +212,7 @@ class FolderRepositoryTest {
     }
 
     @Test
-    fun `folder listing is stored and reopens offline through every alias`() {
+    fun `folder listing is stored and reopens offline through every alias`() = runBlocking<Unit> {
         val opened = repository.open("https://github.com/O/R/tree/main/docs/#top")
         assertEquals("github-tree:o/r/main/docs", opened.source.identity)
         assertEquals("https://raw.githubusercontent.com/o/r/main/docs/", opened.source.downloadUrl)
@@ -226,14 +226,14 @@ class FolderRepositoryTest {
             assertEquals(opened.text, saved.text)
         }
         val back = LinkResolver.resolve(opened.source.identity, "../") as LinkTarget.Internal
-        assertThrows(IOException::class.java) { recreated.open(back.url) }
+        assertThrows(IOException::class.java) { runBlocking { recreated.open(back.url) } }
         val saved = recreated.open("https://github.com/o/r/tree/main/docs")
-        assertThrows(IOException::class.java) { recreated.refresh(saved) }
+        assertThrows(IOException::class.java) { runBlocking { recreated.refresh(saved) } }
         assertEquals(opened.text, recreated.open("https://github.com/o/r/tree/main/docs").text)
     }
 
     @Test
-    fun `refresh revalidates with the listing ETag and keeps the copy on rate limits`() {
+    fun `refresh revalidates with the listing ETag and keeps the copy on rate limits`() = runBlocking<Unit> {
         repository.open("https://github.com/o/r/tree/main/docs")
         val saved = repository.open("https://github.com/o/r/tree/main/docs")
         listingStatus = 304
@@ -242,11 +242,11 @@ class FolderRepositoryTest {
         assertEquals("\"v1\"", requests.single().second["If-None-Match"])
         assertEquals(saved.text, revalidated.text)
         listingStatus = GitHubApi.FORBIDDEN
-        val limited = assertThrows(IllegalArgumentException::class.java) { repository.refresh(saved) }
+        val limited = assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.refresh(saved) } }
         assertEquals(GitHubApi.FORBIDDEN_MESSAGE, limited.message)
         listingStatus = 200
         listing = "{\"broken\""
-        assertThrows(IllegalArgumentException::class.java) { repository.refresh(saved) }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.refresh(saved) } }
         assertEquals(saved.text, repository.open("https://github.com/o/r/tree/main/docs").text)
         listing = """[{"name":"next.md","path":"docs/next.md","type":"file"}]"""
         val replaced = repository.refresh(saved)
@@ -256,19 +256,19 @@ class FolderRepositoryTest {
     }
 
     @Test
-    fun `a temporary README failure never replaces a complete listing`() {
+    fun `a temporary README failure never replaces a complete listing`() = runBlocking<Unit> {
         listing = """[{"name":"README.md","path":"docs/README.md","type":"file"}]"""
         repository.open("https://github.com/o/r/tree/main/docs")
         val saved = repository.open("https://github.com/o/r/tree/main/docs")
         assertTrue(saved.text.contains("# Guide"))
         readmeStatus = 503
-        val failure = assertThrows(IllegalArgumentException::class.java) { repository.refresh(saved) }
+        val failure = assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.refresh(saved) } }
         assertEquals("README could not be downloaded; the saved copy is kept", failure.message)
         assertEquals(saved.text, repository.open("https://github.com/o/r/tree/main/docs").text)
     }
 
     @Test
-    fun `a listing saved without its README is fetched in full until the README arrives`() {
+    fun `a listing saved without its README is fetched in full until the README arrives`() = runBlocking<Unit> {
         listing = """[{"name":"README.md","path":"docs/README.md","type":"file"}]"""
         readmeStatus = 503
         val degraded = repository.open("https://github.com/o/r/tree/main/docs")
@@ -286,7 +286,8 @@ class FolderRepositoryTest {
     }
 
     @Test
-    fun `a new alias of a saved folder publishes its single listing request and slash forms reopen offline`() {
+    fun `a new alias of a saved folder publishes its single listing request and slash forms reopen offline`() =
+        runBlocking<Unit> {
         repository.open("https://github.com/o/r/tree/main")
         rootListing = """[{"name":"next.md","path":"next.md","type":"file"}]"""
         requests.clear()
@@ -304,7 +305,8 @@ class FolderRepositoryTest {
     }
 
     @Test
-    fun `a new alias publishes an incomplete listing over an incomplete saved one without a second request`() {
+    fun `a new alias publishes an incomplete listing over an incomplete saved one without a second request`() =
+        runBlocking<Unit> {
         rootListing = """[{"name":"README.md","path":"README.md","type":"file"}]"""
         readmeStatus = 503
         assertTrue(repository.open("https://github.com/o/r/tree/main").text.contains("HTTP 503"))
