@@ -15,6 +15,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -615,7 +617,12 @@ class SourcesScreenTest {
         val drawer = rule.onNodeWithTag("reader-drawer")
         listOf("Go to line", "Go to percentage", "System", "Light", "Dark", "Justified", "Left aligned").forEach {
             drawer.performScrollToNode(hasText(it))
-            assertUnclipped(rule.onNodeWithText(it).performScrollTo())
+            // Theme's "System" precedes Screen orientation's.
+            assertUnclipped(rule.onAllNodesWithText(it).onFirst().performScrollTo())
+        }
+        listOf("SYSTEM", "PORTRAIT", "LANDSCAPE").forEach {
+            drawer.performScrollToNode(hasTestTag("orientation-$it"))
+            assertUnclipped(rule.onNodeWithTag("orientation-$it").performScrollTo())
         }
         listOf("go-to-line", "go-to-percent").forEach {
             drawer.performScrollToNode(hasText("Go to line"))

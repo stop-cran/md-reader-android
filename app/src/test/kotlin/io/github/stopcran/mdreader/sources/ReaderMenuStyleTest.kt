@@ -15,17 +15,20 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import io.github.stopcran.mdreader.MdReaderTheme
+import io.github.stopcran.mdreader.ReaderOrientation
 import io.github.stopcran.mdreader.ReaderSettings
 import io.github.stopcran.mdreader.ReaderTheme
 import io.github.stopcran.mdreader.core.DocumentSource
@@ -65,7 +68,8 @@ class ReaderMenuStyleTest {
         val drawer = rule.onNodeWithTag("reader-drawer")
         fun choice(label: String): SemanticsNodeInteraction {
             drawer.performScrollToNode(hasText(label))
-            val node = rule.onNodeWithText(label)
+            // Theme precedes Screen orientation, which also has a "System" row.
+            val node = rule.onAllNodesWithText(label).onFirst()
             val semantics = node.fetchSemanticsNode()
             assertEquals(Role.RadioButton, semantics.config[SemanticsProperties.Role])
             assertTrue(SemanticsProperties.SelectableGroup in semantics.parent!!.config)
@@ -81,6 +85,38 @@ class ReaderMenuStyleTest {
         choice("Justified").assertIsSelected()
         choice("Left aligned").assertIsNotSelected()
         rule.runOnIdle { assertEquals(ReaderSettings(theme = ReaderTheme.LIGHT, justify = true), settings) }
+    }
+
+    @Test
+    fun `screen orientation is a radio group showing and changing the current choice`() {
+        val source = DocumentSource("web:orientation", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        var settings by mutableStateOf(ReaderSettings(orientation = ReaderOrientation.LANDSCAPE))
+        rule.setContent {
+            MdReaderTheme {
+                ReaderChrome(SourcesState(document = OpenDocument(source, "# One", 0L, true)),
+                    remember { LazyListState() }, settings, {}, {}, {}, {}, {},
+                    onOrientation = { settings = settings.copy(orientation = it) }) { Text("body") }
+            }
+        }
+        openMenu()
+        val drawer = rule.onNodeWithTag("reader-drawer")
+        drawer.performScrollToNode(hasText("Screen orientation"))
+        fun choice(orientation: ReaderOrientation): SemanticsNodeInteraction {
+            drawer.performScrollToNode(hasTestTag("orientation-${orientation.name}"))
+            val node = rule.onNodeWithTag("orientation-${orientation.name}")
+            val semantics = node.fetchSemanticsNode()
+            assertEquals(Role.RadioButton, semantics.config[SemanticsProperties.Role])
+            assertTrue(SemanticsProperties.SelectableGroup in semantics.parent!!.config)
+            return node
+        }
+        choice(ReaderOrientation.SYSTEM).assertIsNotSelected().assertTextEquals("System")
+        choice(ReaderOrientation.PORTRAIT).assertIsNotSelected().assertTextEquals("Portrait")
+        choice(ReaderOrientation.LANDSCAPE).assertIsSelected().assertTextEquals("Landscape")
+        choice(ReaderOrientation.PORTRAIT).performClick()
+        choice(ReaderOrientation.PORTRAIT).assertIsSelected()
+        choice(ReaderOrientation.LANDSCAPE).assertIsNotSelected()
+        rule.runOnIdle { assertEquals(ReaderOrientation.PORTRAIT, settings.orientation) }
     }
 
     @Test

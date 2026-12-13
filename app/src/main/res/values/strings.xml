@@ -46,6 +46,10 @@
     <string name="paragraph_alignment">Paragraph alignment</string>
     <string name="justified">Justified</string>
     <string name="left_aligned">Left aligned</string>
+    <string name="screen_orientation">Screen orientation</string>
+    <string name="orientation_system">System</string>
+    <string name="orientation_portrait">Portrait</string>
+    <string name="orientation_landscape">Landscape</string>
     <string name="open_sources">Open URL / manage recents</string>
     <string name="settings_failed">Reader settings could not be saved.</string>
     <string name="line_range">Enter a source line from 1 to %1$d.</string>

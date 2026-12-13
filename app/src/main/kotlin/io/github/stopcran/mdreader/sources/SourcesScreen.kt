@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.stopcran.mdreader.R
+import io.github.stopcran.mdreader.ReaderOrientation
 import io.github.stopcran.mdreader.ReaderSettings
 import io.github.stopcran.mdreader.ReaderTheme
 import io.github.stopcran.mdreader.core.reading.InitialTargetOutcome
@@ -181,6 +182,7 @@ internal fun SourcesScreen(
     settings: ReaderSettings = ReaderSettings(),
     onTheme: (ReaderTheme) -> Unit = {},
     onJustify: (Boolean) -> Unit = {},
+    onOrientation: (ReaderOrientation) -> Unit = {},
     linkText: (String) -> String = { it },
     onRetryImages: () -> Unit = {},
 ) {
@@ -213,7 +215,7 @@ internal fun SourcesScreen(
                     LazyListState()
                 }
                 ReaderChrome(state, listState, settings, onTheme, onJustify,
-                    { showSources = true }, onOpen, onPick) {
+                    { showSources = true }, onOpen, onPick, onOrientation) {
                     SelectableReading(selection, listState) {
                         DocumentReading(state, listState, settings, onLink,
                             { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
