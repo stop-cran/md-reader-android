@@ -37,7 +37,7 @@ class MainActivityRestoreTest {
     @get:Rule(order = 0)
     val pendingRestore = object : ExternalResource() {
         override fun before() {
-            val application = RuntimeEnvironment.getApplication<MdReaderApplication>()
+            val application = RuntimeEnvironment.getApplication() as MdReaderApplication
             val ready = CountDownLatch(1)
             held = executor.submit {
                 val document = application.documents.importLocal(

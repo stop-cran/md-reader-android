@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.lifecycle.ViewModelProvider
+import io.github.stopcran.mdreader.ReaderSettingsTest.FailedPreferencesCommit
 import io.github.stopcran.mdreader.sources.SourcesViewModel
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
