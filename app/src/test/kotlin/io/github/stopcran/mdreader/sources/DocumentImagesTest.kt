@@ -11,7 +11,11 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,19 +70,32 @@ class DocumentImagesTest {
     }
 
     @Test
-    fun `retry that fails before loading keeps the published images and stops loading`() = runBlocking {
+    fun `cancelled retry cannot publish after changed content opens`() = runBlocking {
+        assertCancelledRetryPublishesNothing(changedContent = true)
+    }
+
+    @Test
+    fun `cancelled retry cannot publish after unchanged content retries again`() = runBlocking {
+        assertCancelledRetryPublishesNothing(changedContent = false)
+    }
+
+    @Test
+    fun `retry that fails before loading merges errors and keeps the published images`() = runBlocking {
         val bytes = png()
         var unavailable = false
-        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+        val store = ImageStore(temporary.newFolder(), HttpTransport { url, _ ->
+            if (url.endsWith("/missing.png")) throw IOException("offline")
             HttpResult(200, bytes, "image/png", null, null)
         }, syncDirectory = {})
         var done = CompletableDeferred<ImagesState>()
         val loader = DocumentImages(this, { if (unavailable) throw IOException("store unavailable") else store }) {
             if (it.total > 0 && !it.loading) done.complete(it)
         }
-        val document = document("![image](image.png)")
+        val document = document("![image](image.png) and ![missing](missing.png)")
         loader.open(document)
         val first = withTimeout(10_000) { done.await() }
+        assertEquals(mapOf("missing.png" to "offline"), first.failures)
+        assertEquals(setOf("image.png"), first.files.keys)
 
         unavailable = true
         done = CompletableDeferred()
@@ -87,7 +104,7 @@ class DocumentImagesTest {
 
         assertEquals(first.total, failed.total)
         assertEquals(first.files, failed.files)
-        assertEquals(mapOf("" to "store unavailable"), failed.failures)
+        assertEquals(mapOf("missing.png" to "offline", "" to "store unavailable"), failed.failures)
     }
 
     @Test
@@ -246,6 +263,67 @@ class DocumentImagesTest {
         assertEquals(1, second.files.values.toSet().size)
         assertTrue(second.files.values.all { it.file.isFile })
         assertTrue(second.failures.toString(), second.failures.isEmpty())
+    }
+
+    private suspend fun assertCancelledRetryPublishesNothing(changedContent: Boolean) = coroutineScope {
+        val bytes = png()
+        val retryStarted = CompletableDeferred<Unit>()
+        val releaseRetry = CompletableDeferred<Unit>()
+        val downloads = AtomicInteger()
+        val transport = object : HttpTransport {
+            override fun get(url: String, headers: Map<String, String>): HttpResult {
+                if (url.endsWith("/missing.png")) throw IOException("offline")
+                return HttpResult(200, bytes, "image/png", null, null)
+            }
+
+            override suspend fun getCancellable(url: String, headers: Map<String, String>): HttpResult {
+                if (url.endsWith("/image.png") && downloads.incrementAndGet() == 2) {
+                    retryStarted.complete(Unit)
+                    // Finish the old response only after the replacement has published its own state.
+                    withContext(NonCancellable) { withTimeout(10_000) { releaseRetry.await() } }
+                }
+                return get(url, headers)
+            }
+        }
+        val store = ImageStore(temporary.newFolder(), transport, syncDirectory = {})
+        val updates = mutableListOf<ImagesState>()
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) {
+            updates.add(it)
+            if (it.total > 0 && !it.loading) done.complete(it)
+        }
+        val document = document("![image](image.png) and ![missing](missing.png)")
+        loader.open(document)
+        val first = withTimeout(10_000) { done.await() }
+        assertEquals(setOf("image.png"), first.files.keys)
+        assertEquals(mapOf("missing.png" to "offline"), first.failures)
+
+        try {
+            loader.open(document, refresh = true)
+            withTimeout(10_000) { retryStarted.await() }
+            val retry = coroutineContext.job.children.single()
+            updates.clear()
+            done = CompletableDeferred()
+            if (changedContent) {
+                loader.open(document("# Replacement"))
+                assertEquals(listOf(ImagesState()), updates)
+            } else {
+                loader.open(document, refresh = true)
+                assertEquals(listOf(first.copy(loading = true)), updates)
+                withTimeout(10_000) { done.await() }
+            }
+            assertTrue("The in-flight retry was not cancelled", retry.isCancelled)
+            val replacementUpdates = updates.toList()
+
+            releaseRetry.complete(Unit)
+            withTimeout(10_000) { retry.join() }
+
+            assertEquals("Cancelled retry published a late state", replacementUpdates, updates)
+            assertTrue("Cancellation reported a general error", updates.none { "" in it.failures })
+        } finally {
+            releaseRetry.complete(Unit)
+            loader.open(null)
+        }
     }
 
     private fun document(text: String): OpenDocument {
