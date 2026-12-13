@@ -64,7 +64,6 @@ class UrlConnectionTransport internal constructor(
             } catch (cancellation: CancellationException) {
                 // Closing the socket unblocks a read that a stalled or trickling server would otherwise hold.
                 cancelled.set(true)
-                active.get()?.disconnect()
                 throw cancellation
             }
         }
