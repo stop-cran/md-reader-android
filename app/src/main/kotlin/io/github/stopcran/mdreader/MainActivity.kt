@@ -49,10 +49,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Applied before the first frame so a forced orientation does not first show, then rotate, the content.
+        applyOrientation(readerSettings.settings.value.orientation)
         setContent {
             val settings by readerSettings.settings.collectAsStateWithLifecycle()
             val settingsError by readerSettings.error.collectAsStateWithLifecycle()
             val state by sources.state.collectAsStateWithLifecycle()
+            LaunchedEffect(settings.orientation) { applyOrientation(settings.orientation) }
             LaunchedEffect(state.externalLink) {
                 state.externalLink?.let { link ->
                     sources.externalLinkShown()
@@ -110,6 +113,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         sources.accept(intent)
+    }
+
+    /** A changed request may rotate and recreate the activity; reading state survives it as any rotation (D-008). */
+    private fun applyOrientation(orientation: ReaderOrientation) {
+        val requested = orientation.requestedOrientation()
+        if (requestedOrientation != requested) requestedOrientation = requested
     }
 
     private fun pickDocument() {
