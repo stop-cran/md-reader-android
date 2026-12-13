@@ -445,9 +445,12 @@ host JDK; for Content-Length or chunked bodies there, and on Android's
 `HttpURLConnection`, it is unverified and a stalled read may last until the 15 s
 read timeout. Each image request has a 60 s transfer deadline, measured from
 the start of the request and shared across redirects, but checked only before
-each body read. An in-flight read is not interrupted when the deadline expires
-and can add up to the 15 s read timeout (which measures inactivity), allowing
-about 75 s in this body-read scenario. This is not a hard end-to-end bound:
+each body read. An in-flight read is not interrupted when the deadline expires.
+For Content-Length or close-delimited bodies, a stalled read can add up to the
+15 s read timeout (which measures inactivity), allowing about 75 s in this
+body-read scenario. No such bound is claimed for chunked bodies: framing can
+require multiple socket reads within one body read, each with its own inactivity
+timeout. This is not a hard end-to-end bound:
 DNS, connection/handshake, response headers and redirects are not interrupted
 by the body-read deadline check. (#62)
 A late response is checked for cancellation before publication and cannot update
