@@ -6,17 +6,22 @@ import org.junit.Test
 
 class PublicGitHubResolverTest {
     @Test
-    fun `resolves slash ref by verified commit and file responses`() {
+    fun `checks each legal split once and resolves the only file`() {
+        val api = "https://api.github.com/repos/o/r"
+        val file = "$api/contents/readme.md?ref=feature%2Freader"
+        val requested = mutableListOf<String>()
         val resolver = PublicGitHubResolver(HttpTransport { url, _ ->
-            when {
-                url.endsWith("/commits/feature%2Freader") -> result(200, "{}")
-                url.endsWith("/contents/readme.md?ref=feature%2Freader") -> result(200, """{"type":"file"}""")
+            requested += url
+            when (url) {
+                "$api/commits/feature%2Freader" -> result(200, "{}")
+                file -> result(200, """{"type":"file"}""")
                 else -> result(404, "")
             }
         })
         val location = resolver.resolve("o", "r", listOf("feature", "reader", "readme.md"))
         assertEquals("feature/reader", location.ref)
         assertEquals("readme.md", location.path)
+        assertEquals(listOf("$api/contents/reader/readme.md?ref=feature", file), requested)
     }
 
     @Test
