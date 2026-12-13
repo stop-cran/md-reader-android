@@ -39,6 +39,30 @@ class PublicGitHubResolverTest {
     }
 
     @Test
+    fun `missing refs and paths and non-file contents are not matches`() {
+        listOf(result(404, ""), result(422, ""), result(200, "[]"),
+            result(200, """{"type":"symlink"}""")).forEach { response ->
+            val resolver = PublicGitHubResolver(HttpTransport { _, _ -> response })
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                resolver.resolve("o", "r", listOf("main", "readme.md"))
+            }
+            assertEquals("GitHub document or ref not found", failure.message)
+        }
+    }
+
+    @Test
+    fun `a later split failure cannot make the first match appear unique`() {
+        listOf(403, 429, 500).forEach { status ->
+            val resolver = PublicGitHubResolver(HttpTransport { url, _ ->
+                if (url.endsWith("?ref=a")) result(200, """{"type":"file"}""") else result(status, "")
+            })
+            assertThrows(IllegalArgumentException::class.java) {
+                resolver.resolve("o", "r", listOf("a", "b", "readme.md"))
+            }
+        }
+    }
+
+    @Test
     fun `encoded separator in a document segment is not sent to the API as a directory`() {
         var calls = 0
         val resolver = PublicGitHubResolver(HttpTransport { _, _ -> calls++; result(200, """{"type":"file"}""") })

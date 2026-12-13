@@ -18,14 +18,10 @@ class PublicGitHubResolver(private val http: HttpTransport) : GitHubRefResolver 
             if (refAndPath.drop(length).any { '/' in it }) continue
             val ref = refAndPath.take(length).joinToString("/")
             val path = refAndPath.drop(length).joinToString("/")
-            val commit = http.get("$api/commits/${DocumentSources.encode(ref)}", API_HEADERS)
-            GitHubApi.check(commit.status)
-            if (commit.status == HttpURLConnection.HTTP_OK) {
-                val encodedPath = refAndPath.drop(length).joinToString("/") { DocumentSources.encode(it) }
-                val content = http.get("$api/contents/$encodedPath?ref=${DocumentSources.encode(ref)}", API_HEADERS)
-                GitHubApi.check(content.status)
-                if (isFile(content)) matches.add(GitHubLocation(owner, repository, ref, path))
-            }
+            val encodedPath = refAndPath.drop(length).joinToString("/") { DocumentSources.encode(it) }
+            val content = http.get("$api/contents/$encodedPath?ref=${DocumentSources.encode(ref)}", API_HEADERS)
+            GitHubApi.check(content.status)
+            if (isFile(content)) matches.add(GitHubLocation(owner, repository, ref, path))
         }
         require(matches.size == 1) {
             if (matches.isEmpty()) "GitHub document or ref not found" else "Ambiguous GitHub ref and path"
