@@ -443,8 +443,15 @@ It can still wait for DNS or an in-progress connection/handshake. Disconnect is
 verified to unblock a stalled body read only for a close-delimited body on the
 host JDK; for Content-Length or chunked bodies there, and on Android's
 `HttpURLConnection`, it is unverified and a stalled read may last until the 15 s
-read timeout. Each image body
-must finish within 60 s in total (the 15 s read timeout only measures inactivity).
+read timeout. Each image request has a 60 s transfer deadline, measured from
+the start of the request and shared across redirects, but checked only before
+each body read. An in-flight read is not interrupted when the deadline expires.
+It can overrun the deadline while waiting for the 15 s socket inactivity timeout.
+That timeout does not bound a complete body read: TLS record or chunked framing
+can require multiple socket reads within one body read, each with its own
+inactivity timeout. No hard total transfer-duration bound is claimed.
+DNS, connection/handshake, response headers and redirects are not interrupted
+by the body-read deadline check. (#62)
 A late response is checked for cancellation before publication and cannot update
 a newer UI. (#49)
 
