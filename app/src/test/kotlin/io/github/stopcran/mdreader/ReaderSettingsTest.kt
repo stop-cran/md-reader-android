@@ -83,6 +83,8 @@ class ReaderSettingsTest {
             assertEquals(saved, model.settings.value)
         } finally {
             owner.viewModelStore.clear()
+            // commit() is shadowed to fail here; apply() still clears the file for later tests.
+            application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE).edit().clear().apply()
         }
     }
 

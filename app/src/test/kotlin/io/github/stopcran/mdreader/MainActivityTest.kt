@@ -1,5 +1,6 @@
 package io.github.stopcran.mdreader
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -7,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.lifecycle.ViewModelProvider
@@ -26,7 +29,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [26, 35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MainActivityTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val storage = ResetAppStorage()
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
@@ -56,10 +62,15 @@ class MainActivityTest {
         composeRule.runOnUiThread { sources.open(source) }
         composeRule.waitUntil(5000) { sources.state.value.document != null && !sources.state.value.loading }
         composeRule.onNodeWithTag("reader-menu-handle").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithTag("reader-drawer").performScrollToIndex(4)
+        composeRule.onNodeWithTag("reader-drawer").performScrollToNode(hasText("Dark"))
         composeRule.onNodeWithText("Dark").performScrollTo().performClick()
         val message = activity.getString(R.string.settings_failed)
-        composeRule.waitUntil(5000) { sources.state.value.error == message && settings.error.value == null }
+        try {
+            composeRule.waitUntil(5000) { sources.state.value.error == message && settings.error.value == null }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("sources.error=${sources.state.value.error}, settings.error=" +
+                "${settings.error.value}, settings=${settings.settings.value}, previous=$previous", timeout)
+        }
         composeRule.runOnIdle { assertEquals(previous, settings.settings.value) }
         composeRule.onNodeWithTag("reader-drawer").performScrollToIndex(0)
         composeRule.onNodeWithText("Close menu").performClick()

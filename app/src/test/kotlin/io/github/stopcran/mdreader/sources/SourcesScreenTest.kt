@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -607,9 +609,13 @@ class SourcesScreenTest {
         openMenu()
         assertUnclipped(rule.onNodeWithText("Close menu"))
         rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
-        listOf("Go to line", "Go to percentage", "System", "Light", "Dark", "Justified", "Left aligned")
-            .forEach { assertUnclipped(rule.onNodeWithText(it).performScrollTo()) }
+        val drawer = rule.onNodeWithTag("reader-drawer")
+        listOf("Go to line", "Go to percentage", "System", "Light", "Dark", "Justified", "Left aligned").forEach {
+            drawer.performScrollToNode(hasText(it))
+            assertUnclipped(rule.onNodeWithText(it).performScrollTo())
+        }
         listOf("go-to-line", "go-to-percent", "go-to-slider").forEach {
+            drawer.performScrollToNode(hasText("Go to line"))
             assertUnclipped(rule.onNodeWithTag(it, useUnmergedTree = true).performScrollTo())
         }
     }

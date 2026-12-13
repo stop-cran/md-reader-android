@@ -1,5 +1,6 @@
 package io.github.stopcran.mdreader
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -35,6 +36,9 @@ class MainActivityRestoreTest {
     private lateinit var held: Future<*>
 
     @get:Rule(order = 0)
+    val storage = ResetAppStorage()
+
+    @get:Rule(order = 1)
     val pendingRestore = object : ExternalResource() {
         override fun before() {
             val application = RuntimeEnvironment.getApplication() as MdReaderApplication
@@ -64,7 +68,7 @@ class MainActivityRestoreTest {
         }
     }
 
-    @get:Rule(order = 1)
+    @get:Rule(order = 2)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
@@ -78,8 +82,12 @@ class MainActivityRestoreTest {
         }
         release.countDown()
         held.get(10, TimeUnit.SECONDS)
-        composeRule.waitUntil(5000) {
-            sources.viewModelScope.coroutineContext[Job]!!.children.none { !it.isCompleted }
+        val job = sources.viewModelScope.coroutineContext[Job]!!
+        try {
+            composeRule.waitUntil(5000) { job.children.none { !it.isCompleted } }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Unfinished: ${job.children.filter { !it.isCompleted }.toList()}, " +
+                "loading=${sources.state.value.loading}, error=${sources.state.value.error}", timeout)
         }
         composeRule.runOnIdle {
             assertFalse(activity.isFinishing)

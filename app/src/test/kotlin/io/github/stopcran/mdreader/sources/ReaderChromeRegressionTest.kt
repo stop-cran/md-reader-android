@@ -49,9 +49,13 @@ class ReaderChromeRegressionTest {
         }
         rule.waitUntil(5000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
         val point = glyphInsideHandle(text)
-        rule.onRoot().performTouchInput { down(point) }
-        rule.mainClock.advanceTimeBy(800)
-        rule.onRoot().performTouchInput { up() }
+        val textNode = rule.onNodeWithText(text)
+        val local = point - textNode.fetchSemanticsNode().boundsInRoot.topLeft
+        textNode.performTouchInput {
+            down(local)
+            advanceEventTime(800)
+            up()
+        }
         rule.runOnIdle {
             assertTrue("Selection handles must be shown", rule.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
         }
