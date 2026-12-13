@@ -51,13 +51,13 @@ class UrlConnectionTransport internal constructor(
         val cancelled = AtomicBoolean()
         return coroutineScope {
             val call = async(Dispatchers.IO) {
-                try {
-                    fetch(url, headers, cancelled::get, active::set)
-                } catch (failure: IOException) {
-                    // The read failed because cancellation closed the socket; report the cancellation instead.
-                    if (cancelled.get()) throw CancellationException("Image download cancelled", failure)
-                    throw failure
+                val result = runCatching { fetch(url, headers, cancelled::get, active::set) }
+                // Closing the connection mid-request fails the call, with an IOException or, when it races the JDK's
+                // header read, a RuntimeException; report the cancellation instead of either (#60).
+                result.exceptionOrNull()?.takeIf { cancelled.get() }?.let {
+                    throw CancellationException("Request cancelled", it)
                 }
+                result.getOrThrow()
             }
             try {
                 call.await()

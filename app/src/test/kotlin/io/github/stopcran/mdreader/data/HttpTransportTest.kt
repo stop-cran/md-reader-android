@@ -17,8 +17,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -157,6 +160,21 @@ class HttpTransportTest {
     }
 
     @Test
+    fun `a disconnect racing the header read reports cancellation`() = runBlocking {
+        val connection = RacingConnection()
+        val transport = UrlConnectionTransport(1_000_000, "image/png", null) { connection }
+        // A detached scope surfaces the call's own outcome instead of failing the test's scope.
+        val call = CoroutineScope(Dispatchers.IO).async {
+            transport.getCancellable(connection.url.toString(), emptyMap())
+        }
+        withTimeout(5_000) { connection.readingHeaders.await() }
+        call.cancel()
+        val failure = withTimeout(5_000) { runCatching { call.await() }.exceptionOrNull() }
+        // Without conversion, the RuntimeException becomes the cancelled call's failure.
+        assertTrue("Expected cancellation, not $failure", failure is CancellationException)
+    }
+
+    @Test
     fun `cancelling a stalled image body unblocks the read and closes the peer connection`() = runBlocking {
         StalledResponse().use { server ->
             val worker = CompletableDeferred<Thread>()
@@ -263,6 +281,29 @@ private class ConnectingConnection : HttpURLConnection(URI("http://127.0.0.1/ima
 
     override fun disconnect() {
         disconnected.complete(Unit)
+    }
+
+    override fun usingProxy(): Boolean = false
+}
+
+/** Like the JDK, a disconnect while headers are being read fails the read with a RuntimeException. */
+private class RacingConnection : HttpURLConnection(URI("http://127.0.0.1/image.png").toURL()) {
+    val readingHeaders = CompletableDeferred<Unit>()
+    private val disconnected = CountDownLatch(1)
+
+    override fun connect() {
+        connected = true
+    }
+
+    @Suppress("TooGenericExceptionThrown") // The JDK's own failure type for this race.
+    override fun getResponseCode(): Int {
+        readingHeaders.complete(Unit)
+        check(disconnected.await(10, TimeUnit.SECONDS)) { "Test did not disconnect" }
+        throw RuntimeException(NullPointerException("this.http is null"))
+    }
+
+    override fun disconnect() {
+        disconnected.countDown()
     }
 
     override fun usingProxy(): Boolean = false

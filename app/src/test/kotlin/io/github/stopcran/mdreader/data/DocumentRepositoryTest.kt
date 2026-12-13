@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -62,7 +63,7 @@ class DocumentRepositoryTest {
     }
 
     @Test
-    fun `recreated repository opens GitHub alias offline and preserves failed refresh bytes`() {
+    fun `recreated repository opens GitHub alias offline and preserves failed refresh bytes`() = runBlocking<Unit> {
         val url = "https://github.com/o/r/blob/main/readme.md#section"
         val opened = repository.open(url)
         networkFailure = true
@@ -75,12 +76,12 @@ class DocumentRepositoryTest {
         assertTrue(saved.stored)
         assertEquals(1, calls)
         assertEquals("# Saved", recreated.open("https://raw.githubusercontent.com/O/R/main/readme.md").text)
-        assertThrows(IOException::class.java) { recreated.refresh(saved) }
+        assertThrows(IOException::class.java) { runBlocking { recreated.refresh(saved) } }
         assertEquals("# Saved", recreated.open(url).text)
     }
 
     @Test
-    fun `following a relative link on a slash ref uses one API request`() {
+    fun `following a relative link on a slash ref uses one API request`() = runBlocking<Unit> {
         val api = "https://api.github.com/repos/o/r"
         val raw = "https://raw.githubusercontent.com/o/r"
         val ref = "feature%2Freader"
@@ -113,11 +114,11 @@ class DocumentRepositoryTest {
     }
 
     @Test
-    fun `HTML refresh retains file and validators while 304 updates freshness`() {
+    fun `HTML refresh retains file and validators while 304 updates freshness`() = runBlocking<Unit> {
         val opened = repository.open("https://example.com/a.md")
         val original = database.documents().document(opened.source.identity)!!
         response = HttpResult(200, "<html>error</html>".toByteArray(), "text/html", "bad", null)
-        assertThrows(IllegalArgumentException::class.java) { repository.refresh(opened) }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.refresh(opened) } }
         assertEquals(original.fileName, database.documents().document(opened.source.identity)!!.fileName)
         assertEquals("tag", headers["If-None-Match"])
         now = 20L
@@ -127,7 +128,7 @@ class DocumentRepositoryTest {
     }
 
     @Test
-    fun `valid refresh publishes new bytes and recents removal retains offline content`() {
+    fun `valid refresh publishes new bytes and recents removal retains offline content`() = runBlocking<Unit> {
         val url = "https://example.com/a.md"
         val opened = repository.open(url)
         val old = database.documents().document(opened.source.identity)!!.fileName
@@ -144,7 +145,7 @@ class DocumentRepositoryTest {
     }
 
     @Test
-    fun `failed byte publication leaves previous metadata and bytes intact`() {
+    fun `failed byte publication leaves previous metadata and bytes intact`() = runBlocking<Unit> {
         val url = "https://example.com/a.md"
         val opened = repository.open(url)
         val old = database.documents().document(opened.source.identity)!!
@@ -157,7 +158,7 @@ class DocumentRepositoryTest {
     }
 
     @Test
-    fun `failed Room publication keeps previous file and cleans unpublished bytes`() {
+    fun `failed Room publication keeps previous file and cleans unpublished bytes`() = runBlocking<Unit> {
         val url = "https://example.com/a.md"
         val opened = repository.open(url)
         val old = database.documents().document(opened.source.identity)!!
@@ -165,14 +166,16 @@ class DocumentRepositoryTest {
             "CREATE TRIGGER fail_update BEFORE UPDATE ON documents BEGIN SELECT RAISE(ABORT, 'test failure'); END",
         )
         response = HttpResult(200, "# New".toByteArray(), "text/plain", null, null)
-        assertThrows(android.database.sqlite.SQLiteException::class.java) { repository.refresh(opened) }
+        assertThrows(android.database.sqlite.SQLiteException::class.java) {
+            runBlocking { repository.refresh(opened) }
+        }
         assertEquals(old, database.documents().document(opened.source.identity))
         assertEquals("# Saved", File(directory, old.fileName).readText())
         assertEquals(listOf(old.fileName), directory.listFiles()!!.map { it.name })
     }
 
     @Test
-    fun `bytes and metadata survive closing and reopening the on disk database`() {
+    fun `bytes and metadata survive closing and reopening the on disk database`() = runBlocking<Unit> {
         val context = RuntimeEnvironment.getApplication()
         val name = "restart.db"
         database.close()
@@ -193,23 +196,23 @@ class DocumentRepositoryTest {
     }
 
     @Test
-    fun `empty refresh and HTTP failures leave the saved document readable`() {
+    fun `empty refresh and HTTP failures leave the saved document readable`() = runBlocking<Unit> {
         val opened = repository.open("https://example.com/a.md")
         val original = database.documents().document(opened.source.identity)!!
         listOf(byteArrayOf(), byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())).forEach { bytes ->
             response = HttpResult(200, bytes, "text/plain", "bad-tag", null)
-            assertThrows(IllegalArgumentException::class.java) { repository.refresh(opened) }
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.refresh(opened) } }
             assertEquals(original, database.documents().document(opened.source.identity))
             assertEquals("# Saved", File(directory, original.fileName).readText())
             assertEquals(listOf(original.fileName), directory.listFiles()!!.map { it.name })
         }
         response = HttpResult(503, byteArrayOf(), null, null, null)
-        assertThrows(IllegalArgumentException::class.java) { repository.refresh(opened) }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.refresh(opened) } }
         assertEquals("# Saved", repository.open(opened.source.sourceUrl).text)
     }
 
     @Test
-    fun `background network refresh does not block saved opens or revive cleared recents`() {
+    fun `background network refresh does not block saved opens or revive cleared recents`() = runBlocking<Unit> {
         val url = "https://example.com/a.md"
         val opened = repository.open(url)
         val started = CountDownLatch(1)
@@ -221,7 +224,7 @@ class DocumentRepositoryTest {
         }, resolver) { now }
         val executor = Executors.newSingleThreadExecutor()
         try {
-            val refresh = executor.submit<OpenDocument> { background.refresh(opened) }
+            val refresh = executor.submit<OpenDocument> { runBlocking { background.refresh(opened) } }
             assertTrue(started.await(10, TimeUnit.SECONDS))
             assertEquals("# Saved", background.open(url).text)
             background.clearRecents()
@@ -246,7 +249,7 @@ class DocumentRepositoryTest {
         }
     }
 
-    private fun assertLateRefresh(olderBytes: ByteArray) {
+    private fun assertLateRefresh(olderBytes: ByteArray) = runBlocking<Unit> {
         val url = "https://example.com/a.md"
         val opened = repository.open(url)
         val started = CountDownLatch(1)
@@ -263,7 +266,7 @@ class DocumentRepositoryTest {
         }, resolver) { now }
         val executor = Executors.newSingleThreadExecutor()
         try {
-            val late = executor.submit<OpenDocument> { background.refresh(opened) }
+            val late = executor.submit<OpenDocument> { runBlocking { background.refresh(opened) } }
             assertTrue(started.await(10, TimeUnit.SECONDS))
             assertEquals("# Newest", background.refresh(opened).text)
             release.countDown()

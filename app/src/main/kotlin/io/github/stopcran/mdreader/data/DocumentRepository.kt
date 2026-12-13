@@ -18,6 +18,8 @@ import java.io.FileOutputStream
 import java.util.UUID
 import java.net.HttpURLConnection
 import java.nio.charset.CharacterCodingException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class OpenDocument(val source: DocumentSource, val text: String, val fetchedAt: Long, val stored: Boolean)
 
@@ -38,7 +40,7 @@ class DocumentRepository(
         }
     }
 
-    fun open(url: String): OpenDocument {
+    suspend fun open(url: String): OpenDocument {
         val folder = GitHubUrls.folderRequest(url)
         return cached(url) ?: folder?.let { cached(withoutTrailingSlash(url)) }
             ?: folder?.let { openFolder(url, it) } ?: openDocument(url)
@@ -82,7 +84,7 @@ class DocumentRepository(
     }
 
     @Suppress("ReturnCount")
-    fun refresh(document: OpenDocument): OpenDocument {
+    suspend fun refresh(document: OpenDocument): OpenDocument {
         GitHubPlaces.parse(document.source.identity)?.takeIf { it.folder }?.let { return refreshFolder(document, it) }
         if (!document.source.downloadUrl.startsWith("http")) return document
         val old = synchronized(this) {
@@ -128,7 +130,7 @@ class DocumentRepository(
      * publishes the listing just fetched instead of a second request, unless that would replace a complete copy
      * with an incomplete one.
      */
-    private fun openFolder(url: String, request: FolderRequest): OpenDocument {
+    private suspend fun openFolder(url: String, request: FolderRequest): OpenDocument {
         val contents = folders.load(request)
         val generated = folders.markdown(contents.location, contents.listing)
         val text = generated.text
@@ -151,6 +153,8 @@ class DocumentRepository(
             FolderListings.title(contents.location), aliases)
         val response = HttpResult(HttpURLConnection.HTTP_OK, text.toByteArray(), FOLDER_MIME,
             contents.etag.takeIf { generated.complete }, contents.lastModified.takeIf { generated.complete })
+        // A cancelled opening publishes nothing.
+        currentCoroutineContext().ensureActive()
         return synchronized(this) {
             val dao = database.documents()
             val existing = dao.document(source.identity)
@@ -171,7 +175,7 @@ class DocumentRepository(
      * Revalidates the listing with its ETag; a 304 keeps the copy, failures keep it and report (D-007). A listing
      * whose README failed temporarily never replaces a complete saved copy; it only replaces an incomplete one.
      */
-    private fun refreshFolder(document: OpenDocument, place: GitHubPlace): OpenDocument {
+    private suspend fun refreshFolder(document: OpenDocument, place: GitHubPlace): OpenDocument {
         val old = synchronized(this) {
             requireNotNull(database.documents().document(document.source.identity)) { "Stored document is missing" }
         }
@@ -201,6 +205,7 @@ class DocumentRepository(
         val bytes = text?.getOrNull()?.toByteArray() ?: byteArrayOf()
         val generated = response.copy(bytes = bytes, contentType = FOLDER_MIME,
             etag = response.etag.takeIf { complete }, lastModified = response.lastModified.takeIf { complete })
+        currentCoroutineContext().ensureActive()
         return applyRefresh(document, old, generated, text)
     }
 

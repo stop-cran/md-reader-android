@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +86,7 @@ class SourcesViewModelTest {
             }
         })
         try {
-            repository.open("https://example.com/a.md")
+            runBlocking { repository.open("https://example.com/a.md") }
             val model = model(repository)
             model.open("https://example.com/a.md")
             pumpUntil { aStarted.count == 0L }
