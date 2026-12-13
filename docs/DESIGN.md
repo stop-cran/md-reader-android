@@ -446,11 +446,10 @@ host JDK; for Content-Length or chunked bodies there, and on Android's
 read timeout. Each image request has a 60 s transfer deadline, measured from
 the start of the request and shared across redirects, but checked only before
 each body read. An in-flight read is not interrupted when the deadline expires.
-For Content-Length or close-delimited bodies, a stalled read can add up to the
-15 s read timeout (which measures inactivity), allowing about 75 s in this
-body-read scenario. No such bound is claimed for chunked bodies: framing can
-require multiple socket reads within one body read, each with its own inactivity
-timeout. This is not a hard end-to-end bound:
+It can overrun the deadline while waiting for the 15 s socket inactivity timeout.
+That timeout does not bound a complete body read: TLS record or chunked framing
+can require multiple socket reads within one body read, each with its own
+inactivity timeout. No hard total transfer-duration bound is claimed.
 DNS, connection/handshake, response headers and redirects are not interrupted
 by the body-read deadline check. (#62)
 A late response is checked for cancellation before publication and cannot update
