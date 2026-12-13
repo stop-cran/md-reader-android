@@ -51,8 +51,8 @@ boundaries when deviating and report what changed and why.
    inspect active sessions with `get_sessions_status` and agree which child owns
    the resource, and name it in that child's session. For an emulator, also
    name its window. It ends only when the child reports confirmed cleanup or
-   that nothing launched, as defined in
-   [android-emulator](../android-emulator/SKILL.md) "Preflight and handoff";
+   that nothing launched, and reports any HTTP server it started, as defined
+   in [android-emulator](../android-emulator/SKILL.md) "Preflight and handoff";
    unresolved cleanup keeps the AVD and ports unavailable until you settle it
    with the child or the owner. A restart needs the window reconfirmed. A child
    running a heavy build reports when the build finishes or fails.
@@ -73,8 +73,7 @@ boundaries when deviating and report what changed and why.
    Only a Gradle wrapper's command line, which names its worktree's
    `gradle-wrapper.jar` and its tasks, identifies a run; other `java.exe`
    lines (Gradle or Kotlin daemons, test workers, other tools) are not counted
-   as runs. If you have another reason to think one is building, ask the owner
-   before granting.
+   as runs.
    A broader run already in flight stands in for a requested narrower one only
    if it covers those checks on the same commit. The child or reviewer quotes,
    in every run report (start, finish or failure), the grant it ran under (the
