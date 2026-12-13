@@ -295,6 +295,7 @@ private class RacingConnection : HttpURLConnection(URI("http://127.0.0.1/image.p
         connected = true
     }
 
+    @Suppress("TooGenericExceptionThrown") // The JDK's own failure type for this race.
     override fun getResponseCode(): Int {
         readingHeaders.complete(Unit)
         check(disconnected.await(10, TimeUnit.SECONDS)) { "Test did not disconnect" }
