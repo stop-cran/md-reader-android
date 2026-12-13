@@ -175,6 +175,34 @@ Back (button and predictive gesture, through a `SourcesScreen` back callback
 that forwards Back it does not handle) restores the previous
 visit's own position, never its original fragment; Back at the root closes the
 document once the closed state is persisted, so a restart shows the home screen.
+Before navigation, a completed Back clears an active block-local text selection
+and its toolbar by clearing selection focus; a cancelled predictive Back leaves
+both untouched. The drawer still handles Back first (D-009). Selection is checked
+through the snapshot-aware Copy item of the reader's read-only text context menu,
+not focus alone: focus can remain after a tap or Copy has already cleared the
+selection. The observer retains the data provider while the toolbar is temporarily
+hidden, so dragging a selection handle does not enable document navigation.
+LazyList keeps the focused block composed while it is offscreen, so a selection
+would outlive scrolling it away. The list item holding it is recorded once per
+selection, when its toolbar is first shown (a later re-show may carry stale
+on-screen bounds), and selection focus is cleared once that item leaves the
+visible items; the next Back then navigates. This is a deliberate trade-off:
+scrolling the block back does not restore the selection. Clearing waits while the
+toolbar is hidden, so a selection-handle drag (or auto-scroll during it) that
+moves the block out of view does not clear the selection mid-drag. Because a
+scroll may also hide the toolbar first, Back checks the recorded item itself: a
+selection whose block is out of view is cleared and the same Back navigates, so
+an invisible selection never takes an extra Back.
+`TextContextMenuProvider`, its composition local and `TextContextMenuKeys` are
+public, non-experimental APIs in the pinned Compose Foundation 1.11.4; only reader
+text is wrapped, leaving drawer and source-entry text fields unchanged. The
+composition local is null at app level in production: foundation installs its
+platform toolbar provider inside each `SelectionContainer` through internal API.
+When no ancestor provides one, the reader hosts it with an outer
+`SelectionContainer { DisableSelection { … } }` and wraps that, so the platform
+toolbar (Copy, Select all, text processing) is unchanged. Tests must cover this
+production path without injecting a provider. No
+navigation/checkpoint writes occur for selection dismissal. (#36)
 Back while a load or in-document link push is pending (including an initial load
 from home) cancels it instead of popping and re-persists the displayed stack; a
 new navigation that replaces a pending one does the same before it starts, so a

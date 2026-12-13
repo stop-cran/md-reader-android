@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -144,6 +145,25 @@ internal fun SourceStatus(state: SourcesState) {
     }
 }
 
+/** Back clears a visible reader selection before navigating; returns the reader's selection observer (#36). */
+@Composable
+private fun rememberSelectionAwareBack(state: SourcesState, onBack: () -> Boolean): ReaderSelectionToolbar {
+    val focusManager = LocalFocusManager.current
+    val selection = remember(state.document?.source?.identity, state.openingToken) { ReaderSelectionToolbar() }
+    // The drawer remains above this callback; selection dismisses before any durable navigation.
+    // A selection whose block is out of view (e.g. a scroll hid its toolbar first) never swallows Back.
+    ForwardingBackHandler(enabled = state.document != null || state.loading) {
+        if (selection.hasSelection()) {
+            val offscreen = selection.offscreen()
+            focusManager.clearFocus()
+            if (offscreen) onBack() else true
+        } else {
+            onBack()
+        }
+    }
+    return selection
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun SourcesScreen(
@@ -168,8 +188,7 @@ internal fun SourcesScreen(
     var showSources by rememberSaveable(state.document?.source?.identity, state.openingToken) {
         mutableStateOf(false)
     }
-    // Back restores the previous visit, closes the document at the root, or cancels a pending load (#6).
-    ForwardingBackHandler(enabled = state.document != null || state.loading, onBack = onBack)
+    val selection = rememberSelectionAwareBack(state, onBack)
     val snackbar = remember { SnackbarHostState() }
     val missingNotice = state.missingSection?.let { stringResource(R.string.section_missing, it) }
     LaunchedEffect(missingNotice) {
@@ -195,10 +214,12 @@ internal fun SourcesScreen(
                 }
                 ReaderChrome(state, listState, settings, onTheme, onJustify,
                     { showSources = true }, onOpen, onPick) {
-                    DocumentReading(state, listState, settings, onLink,
-                        { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
-                        { position, settled -> visitId?.let { onPosition(it, position, settled) } },
-                        { showSources = true }, linkText)
+                    SelectableReading(selection, listState) {
+                        DocumentReading(state, listState, settings, onLink,
+                            { outcome -> visitId?.let { onInitialTarget(it, outcome) } },
+                            { position, settled -> visitId?.let { onPosition(it, position, settled) } },
+                            { showSources = true }, linkText)
+                    }
                 }
             }
         }
