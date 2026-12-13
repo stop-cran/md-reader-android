@@ -71,8 +71,9 @@ boundaries when deviating and report what changed and why.
    emulator processes. Only a Gradle wrapper's command line, which names its
    worktree's `gradle-wrapper.jar` and its tasks, identifies a wrapper run;
    other `java.exe` lines (Gradle or Kotlin daemons, test workers, other
-   tools) are not runs by themselves, but ask before treating a busy daemon
-   without a wrapper as idle:
+   tools) are not runs by themselves. If such a line may be running a build
+   without a wrapper, ask the session whose worktree it names, or the owner,
+   before granting a run that could exceed the limits:
    `Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='emulator.exe' OR Name LIKE 'qemu-system%'" | Select-Object ProcessId, CreationDate, CommandLine | Format-List`.
    A broader run already in flight stands in for a requested narrower one only
    if it covers those checks on the same commit. The child or reviewer quotes,

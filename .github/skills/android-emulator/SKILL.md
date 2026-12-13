@@ -49,14 +49,16 @@ Before every start, including a restart:
     whether another session's running AVD is available.
   - **Cleanup confirmed**: after a stop or any other failed start, the
     [cleanup check](#stop) read a valid record for this attempt, every query
-    succeeded, and it printed `0; 0; missing`. Any
-    [HTTP server](#serve-a-local-test-document-over-http-83) you started was
-    stopped and its final listener count printed `0`. Report the record's
-    serial and PIDs with that output, and the server's folder, PID and port.
+    succeeded, and it printed `0; 0; missing`. Report the record's serial and
+    PIDs with that output.
   - **Unresolved**: anything else, including a missing or invalid record, a
     failed query, or remaining processes or listeners. Report what remains or
     could not be checked, keep the record, and the resource stays held. A
     vanished serial alone proves nothing.
+- Whatever the report, first stop any
+  [HTTP server](#serve-a-local-test-document-over-http-83) you started and add
+  its folder, PID, port and final listener count. An error or a count other
+  than `0` makes the report **Unresolved**. (#83)
 - Never stop, reuse, reconfigure or otherwise change a process, listener or
   emulator you cannot prove is yours. (#32)
 
@@ -203,9 +205,9 @@ if ($p.CommandLine -like "* -m http.server $($h.Port) *") { Stop-Process -Id $h.
 @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $h.Port).Count   # 0 when stopped
 ```
 
-Report the folder, PID, port and the final count with the window's cleanup;
-it is part of **Cleanup confirmed** in
-[Preflight and handoff](#preflight-and-handoff-each-run). Only after `0`,
+Report it as [Preflight and handoff](#preflight-and-handoff-each-run)
+requires with the emulator attempt's report, or on its own when no emulator
+ran, with the same items and the same **Unresolved** rule. Only after `0`,
 remove the folder and its record:
 `Remove-Item -Recurse -LiteralPath $dir, "$dir.json"`.
 
