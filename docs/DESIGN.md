@@ -294,7 +294,12 @@ full-width opening swipe) and enabled while it is open or opening, so scrim taps
 and swipes dismiss. Back closes the drawer, including during its opening
 animation, before the source screen's existing navigation handler can pop/close
 a visit. The open drawer survives recreation; only a new opening token or
-document identity closes it. Physical-phone sizing/tuning remains #10.
+document identity closes it. The drawer and its scrim span the whole window;
+only the reading viewport (and so the handle) keeps to the safe-drawing area,
+so a closed drawer is fully off-screen in every orientation and never peeks
+into a start-side cutout or bar inset (#78). The sheet is 90% of the window
+width, at most Material's 360 dp drawer width, and pads its content by the
+system-bar and cutout insets. Physical-phone sizing/tuning remains #10.
 
 The scrollable drawer contains heading levels/TOC, slider, editable source line
 and percentage, System/Light/Dark theme, justified/left paragraph alignment,
@@ -307,12 +312,28 @@ current section is the last heading at or above the reader's first visible block
 (`MarkdownDocument.headingIndexAt`). At the end of a scrolled document the final
 headings can never reach the top, so there the latest drawer jump target (Contents
 or Go to) counts while it is still visible, and otherwise the last visible block
-does. Its contents entry gets a navigation-drawer-item style
+does. A user drag of the reader clears that jump target, so the highlight then
+follows the reader again (#78). Its contents entry gets a navigation-drawer-item style
 secondary-container indicator and, when not fully visible on opening, is
 scrolled to a third of the drawer height. That scroll may move the drawer header
 (title, Close icon, status) out of view; scrim tap, swipe and Back still close the
-drawer, and scrolling up restores it (accepted tradeoff, PR #77 review). Contents entries are a custom surface
-with a 48 dp minimum height that grows with wrapped titles at large font scales. Drawer metadata is parsed off the main thread on
+drawer, and scrolling up restores it (accepted tradeoff, PR #77 review). The
+reveal runs once per opening (and per new text while open); after activity
+recreation (rotation, orientation setting) the drawer's saved scroll position
+wins instead, and is applied once the contents are parsed again so the shorter
+unparsed list cannot clamp it (#78). Contents entries are a custom surface
+with a 56 dp minimum height that grows with wrapped titles at large font scales;
+deeper heading levels indent the label, not the indicator. All drawer rows share
+one leading inset (#78): list items sit 12 dp from the sheet (Material's drawer
+item padding) and their content starts 16 dp further in, so section headers,
+notes, Contents labels, radio buttons, list-item icons, Go to fields and
+dividers line up. Sources, Open URL / manage recents, File and each recent
+document are Material 3 list items with a leading icon; a recent shows its web
+address without the scheme, or "On this device", as a single supporting line.
+Go to line and Go to percentage are tonal buttons beside their fields, centered
+on the outline, and wrap below the field (end-aligned) when the field would be
+narrower than 120 dp; the keyboard's Go action does the same jump, and range
+errors show below both. Drawer metadata is parsed off the main thread on
 first drawer use and cached per document text, so reopening does not re-parse;
 a text change cancels the pending parse coroutine. The parser itself is not
 interruptible: superseded parses run to completion on the background dispatcher
