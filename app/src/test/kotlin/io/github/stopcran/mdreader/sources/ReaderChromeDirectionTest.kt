@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -75,6 +76,7 @@ class ReaderChromeDirectionTest {
         assertEquals(viewport.center.y, handle.center.y, 0.5f)
         assertEquals(48f * density, handle.width, 0.5f)
         assertEquals(96f * density, handle.height, 0.5f)
+        assertMarkerOnPhysicalLeft(handle, density)
         rule.runOnIdle {
             assertEquals(direction, readerDirection)
             assertEquals(listOf(Rect(handle.left.roundToInt(), handle.top.roundToInt(),
@@ -85,6 +87,8 @@ class ReaderChromeDirectionTest {
         rule.onNodeWithTag("reader-viewport").performTouchInput {
             swipe(Offset(width - 2f, centerY), Offset(width - 120f, centerY))
             swipe(Offset(2f, 2f), Offset(120f, 2f))
+            swipe(Offset(2f, handle.bottom - viewport.top + 16f * density),
+                Offset(120f, handle.bottom - viewport.top + 16f * density))
         }
         rule.onNodeWithText("Close menu").assertDoesNotExist()
         rule.onNodeWithTag("reader-menu-handle").performTouchInput {
@@ -107,5 +111,14 @@ class ReaderChromeDirectionTest {
         rule.onNodeWithTag("reader-menu-handle").performSemanticsAction(SemanticsActions.OnClick) { it() }
         rule.onNodeWithText("Close menu").performClick()
         rule.onNodeWithText("Close menu").assertDoesNotExist()
+    }
+
+    private fun assertMarkerOnPhysicalLeft(handle: ComposeRect, density: Float) {
+        val marker = rule.onNodeWithTag("reader-menu-marker", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(2f * density, marker.left - handle.left, 0.5f)
+        assertEquals(4f * density, marker.width, 0.5f)
+        assertEquals(48f * density, marker.height, 0.5f)
+        assertEquals(handle.center.y, marker.center.y, 0.5f)
     }
 }

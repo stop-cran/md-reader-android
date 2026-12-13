@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -31,6 +33,10 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -56,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import io.github.stopcran.mdreader.core.DocumentSource
 import io.github.stopcran.mdreader.data.OpenDocument
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -346,6 +353,7 @@ class SourcesScreenTest {
         val visible = rule.onNodeWithText("Open Sources for operation details.").fetchSemanticsNode().boundsInRoot
         val visibleDp = visible.height / rule.density.density
         assertTrue("Visible attention height: ${visibleDp}dp", visibleDp >= 48f)
+        assertUnclipped(rule.onNodeWithText("Open Sources for operation details."))
     }
 
     @Test
@@ -529,6 +537,7 @@ class SourcesScreenTest {
         rule.onNodeWithText("Close menu").assertDoesNotExist()
     }
 
+
     @Test
     fun `scrim tap dismisses the drawer`() {
         var backs = 0
@@ -591,7 +600,8 @@ class SourcesScreenTest {
         val source = DocumentSource("web:large", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
         val state = SourcesState(document = OpenDocument(source,
-            "# Heading\n\n" + (1..20).joinToString("\n\n") { "Paragraph $it." }, 0L, true))
+            "# Heading\n\n" + (1..20).joinToString("\n\n") { "Paragraph $it." }, 0L, true),
+            error = "Refresh failed")
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
@@ -602,8 +612,17 @@ class SourcesScreenTest {
         openMenu()
         assertUnclipped(rule.onNodeWithText("Close menu"))
         rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
-        listOf("Go to line", "Go to percentage", "System", "Light", "Dark", "Justified", "Left aligned")
-            .forEach { assertUnclipped(rule.onNodeWithText(it).performScrollTo()) }
+        val drawer = rule.onNodeWithTag("reader-drawer")
+        listOf("Go to line", "Go to percentage", "System", "Light", "Dark", "Justified", "Left aligned").forEach {
+            drawer.performScrollToNode(hasText(it))
+            assertUnclipped(rule.onNodeWithText(it).performScrollTo())
+        }
+        listOf("go-to-line", "go-to-percent").forEach {
+            drawer.performScrollToNode(hasText("Go to line"))
+            assertUnclipped(rule.onNodeWithTag(it, useUnmergedTree = true).performScrollTo())
+        }
+        drawer.performScrollToNode(hasText("Go to line"))
+        rule.assertSliderUnclipped()
     }
 
     @Test
@@ -635,7 +654,7 @@ class SourcesScreenTest {
 
     @Test
     fun `drawer parses each text once, reuses it on reopening and reparses a refresh`() {
-        val parsed = mutableListOf<String>()
+        val parsed = CopyOnWriteArrayList<String>()
         val source = DocumentSource("web:parse", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
         var text by mutableStateOf("# One")
@@ -649,12 +668,16 @@ class SourcesScreenTest {
         rule.runOnIdle { assertEquals(emptyList<String>(), parsed) }
         openMenu()
         rule.waitUntil(5000) { rule.runOnIdle { parsed.size == 1 } }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("One").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("One").assertIsDisplayed()
         rule.onNodeWithText("Close menu").performClick()
         openMenu()
         rule.onNodeWithText("Close menu").assertIsDisplayed()
         rule.runOnIdle { text = "# Two" }
         rule.waitUntil(5000) { rule.runOnIdle { parsed.size >= 2 } }
-        rule.waitForIdle()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Two").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Two").assertIsDisplayed()
+        rule.onNodeWithText("One").assertDoesNotExist()
         rule.runOnIdle { assertEquals(listOf("# One", "# Two"), parsed) }
     }
 
@@ -665,7 +688,8 @@ class SourcesScreenTest {
     private fun assertUnclipped(interaction: SemanticsNodeInteraction) {
         val node = interaction.fetchSemanticsNode()
         val visible = node.boundsInRoot
-        assertTrue("Clipped bounds $visible vs laid-out size ${node.size}",
+        assertTrue("Clipped bounds $visible vs laid-out size ${node.size} at ${node.positionInRoot}, " +
+            "parent ${node.parent?.boundsInRoot}, tag ${node.config.getOrNull(SemanticsProperties.TestTag)}",
             !visible.isEmpty && visible.width >= node.size.width - 1f && visible.height >= node.size.height - 1f)
     }
 
@@ -673,4 +697,27 @@ class SourcesScreenTest {
         rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("reader-drawer").performScrollToIndex(index)
     }
+}
+
+/**
+ * Material3 1.5's Slider widens one internal layer by its thumb overhang and pads it back (measured at 2x font:
+ * that layer 312 px, the slider and its track/thumb layer 292 px in a 292 px drawer), and its 48 dp touch target
+ * overhangs a 44 dp slider vertically, so its semantics size exceeds the drawer although nothing is cut off.
+ * Check that the innermost (drag, track and thumb) layer is unclipped and that the whole slider, unclipped, lies
+ * inside the drawer content. The thumb is placed within that innermost box for every value: the measure policy
+ * sizes it as track + thumb and offsets the thumb by the coerced fraction of the track width.
+ */
+private fun SemanticsNodeInteractionsProvider.assertSliderUnclipped() {
+    val node = onNodeWithTag("go-to-slider", useUnmergedTree = true).performScrollTo().fetchSemanticsNode()
+    val content = onNodeWithTag("reader-drawer").fetchSemanticsNode().boundsInRoot
+    val layers = node.layoutInfo.getModifierInfo()
+    val track = layers.last().coordinates
+    val trackBounds = track.boundsInRoot()
+    assertTrue("Slider track ${layers.last().modifier} clipped: $trackBounds vs ${track.size} in $content",
+        !trackBounds.isEmpty && trackBounds.width >= track.size.width - 1f &&
+            trackBounds.height >= track.size.height - 1f)
+    val outer = layers.first().coordinates
+    val left = outer.positionInRoot().x
+    assertTrue("Slider ${layers.first().modifier} at $left width ${outer.size.width} overflows $content",
+        left >= content.left - 0.5f && left + outer.size.width <= content.right + 0.5f)
 }

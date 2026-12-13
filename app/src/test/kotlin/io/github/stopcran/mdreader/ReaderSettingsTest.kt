@@ -10,6 +10,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowSharedPreferences
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -57,6 +60,34 @@ class ReaderSettingsTest {
         preferences.edit().clear().commit()
     }
 
+    @Test
+    @Config(shadows = [FailedPreferencesCommit::class])
+    fun `failed commits report an error without publishing either setting`() {
+        val application = RuntimeEnvironment.getApplication()
+        application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE).edit()
+            .clear().putString("theme", ReaderTheme.DARK.name).putBoolean("justify", false).apply()
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        val model = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
+            .get(ReaderSettingsViewModel::class.java)
+        val saved = ReaderSettings(ReaderTheme.DARK, false)
+        try {
+            assertEquals(saved, model.settings.value)
+            model.theme(ReaderTheme.LIGHT)
+            await { model.error.value != null }
+            assertEquals(application.getString(R.string.settings_failed), model.error.value?.message)
+            assertEquals(saved, model.settings.value)
+            model.errorShown()
+            model.justify(true)
+            await { model.error.value != null }
+            assertEquals(application.getString(R.string.settings_failed), model.error.value?.message)
+            assertEquals(saved, model.settings.value)
+        } finally {
+            owner.viewModelStore.clear()
+            // commit() is shadowed to fail here; apply() still clears the file for later tests.
+            application.getSharedPreferences("reader-settings", Application.MODE_PRIVATE).edit().clear().apply()
+        }
+    }
+
     private fun load(application: Application): ReaderSettings {
         val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val model = ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(application))
@@ -64,6 +95,12 @@ class ReaderSettingsTest {
         val settings = model.settings.value
         owner.viewModelStore.clear()
         return settings
+    }
+
+    @Implements(className = "android.app.SharedPreferencesImpl\$EditorImpl", isInAndroidSdk = false)
+    class FailedPreferencesCommit : ShadowSharedPreferences.ShadowSharedPreferencesEditorImpl() {
+        @Implementation
+        override fun commit(): Boolean = false
     }
 
     @Test
