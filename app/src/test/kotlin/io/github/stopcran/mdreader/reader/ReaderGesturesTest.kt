@@ -124,6 +124,14 @@ class ReaderGesturesTest {
                     }
                 }
             }
+            // Spaces next to links are not part of them, on either half.
+            listOf(2, 6).forEach { glyph ->
+                val box = result.getBoundingBox(glyph)
+                listOf(0.25f, 0.75f).forEach { fraction ->
+                    assertNull("glyph $glyph at $fraction",
+                        linkAt(Offset(box.left + box.width * fraction, box.center.y), result, links))
+                }
+            }
             // Just either side of the boundary between the lines, inside the glyphs that meet there.
             val end = result.getBoundingBox(11)
             assertEquals("end", linkAt(Offset(end.center.x, result.getLineBottom(0) - 0.5f), result, links)?.target)

@@ -18,10 +18,13 @@ internal fun linkAt(
     val bounds = Rect(0f, 0f, layout.size.width.toFloat(), layout.size.height.toFloat())
     // Not getOffsetForPosition: it returns the nearest caret, i.e. the next character for a tap on a glyph's
     // trailing half (#45). The glyph under the finger is the one whose box contains it, in either direction.
+    // Only link glyphs on the tapped line are measured, so link-free code lines cost nothing.
     val line = layout.getLineForVerticalPosition(position.y)
-    val glyph = (layout.getLineStart(line) until layout.getLineEnd(line))
-        .firstOrNull { bounds.contains(position) && layout.getBoundingBox(it).contains(position) }
-    return glyph?.let { offset -> links.firstOrNull { offset >= it.start && offset < it.end } }
+    val lineRange = layout.getLineStart(line) until layout.getLineEnd(line)
+    return links.takeIf { bounds.contains(position) }?.firstOrNull { link ->
+        (maxOf(link.start, lineRange.first) until minOf(link.end, lineRange.last + 1))
+            .any { layout.getBoundingBox(it).contains(position) }
+    }
 }
 
 internal suspend fun PointerInputScope.detectMarkdownLinks(
