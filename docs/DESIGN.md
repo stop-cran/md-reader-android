@@ -435,7 +435,11 @@ later offline copies. Targets resolving to the same URL (for example `a.png` and
 leaves one alias pointing at a removed predecessor. A new document, changed text
 or changed image base cancels old preparation. Cancellation disconnects the active image
 connection and is checked after connecting, before waiting for response headers.
-It can still wait for DNS or an in-progress connection/handshake. Each image body
+It can still wait for DNS or an in-progress connection/handshake. Disconnect is
+verified to unblock a stalled body read only for a close-delimited body on the
+host JDK; for Content-Length or chunked bodies there, and on Android's
+`HttpURLConnection`, it is unverified and a stalled read may last until the 15 s
+read timeout. Each image body
 must finish within 60 s in total (the 15 s read timeout only measures inactivity).
 A late response is checked for cancellation before publication and cannot update
 a newer UI. (#49)

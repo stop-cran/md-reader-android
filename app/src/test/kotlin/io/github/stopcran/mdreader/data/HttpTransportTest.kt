@@ -165,10 +165,13 @@ class HttpTransportTest {
                 it.toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
             }
             val call = launch { transport.getCancellable(server.url, emptyMap()) }
-            withTimeout(5_000) {
+            val blocked = withTimeoutOrNull(5_000) {
                 val thread = worker.await()
                 while (!thread.isInSocketBodyRead()) delay(10)
+                true
             }
+            assertTrue("Worker never blocked in GuardedInputStream.read over Socket\$SocketInputStream.read; " +
+                "the JDK socket implementation may have changed", blocked == true)
 
             val started = System.nanoTime()
             call.cancel()
