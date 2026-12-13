@@ -2,12 +2,14 @@ package io.github.stopcran.mdreader.sources
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,6 +35,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import io.github.stopcran.mdreader.MdReaderTheme
 import io.github.stopcran.mdreader.ReaderOrientation
 import io.github.stopcran.mdreader.ReaderSettings
@@ -262,6 +265,27 @@ class ReaderMenuStyleTest {
         assertEquals("github.com/o/r/README.md", recentWebSource("https://github.com/o/r/README.md"))
         assertEquals(null, recentWebSource("content://provider/document/7"))
         assertEquals(null, recentWebSource("not a url"))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-port")
+    fun `go to buttons wrap below their fields at double font scale so labels stay on one line`() {
+        val source = DocumentSource("web:large", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val state = SourcesState(document = OpenDocument(source,
+            "# Heading\n\n" + (1..20).joinToString("\n\n") { "Paragraph $it." }, 0L, true))
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
+        openMenu()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasText("Go to line"))
+        val field = rule.onNodeWithTag("go-to-line", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val button = rule.onNodeWithText("Go to line").fetchSemanticsNode().boundsInRoot
+        assertTrue("Go to line at $button should sit below its field at $field", button.top >= field.bottom)
     }
 
     private fun openMenu() {
