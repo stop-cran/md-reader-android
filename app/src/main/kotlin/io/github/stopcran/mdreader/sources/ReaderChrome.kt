@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -26,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -36,9 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -59,7 +55,6 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -70,7 +65,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -346,52 +340,6 @@ private fun DisplaySettings(settings: ReaderSettings, onTheme: (ReaderTheme) -> 
     Column(Modifier.selectableGroup()) {
         ChoiceRow(stringResource(R.string.justified), settings.justify) { onJustify(true) }
         ChoiceRow(stringResource(R.string.left_aligned), !settings.justify) { onJustify(false) }
-    }
-}
-
-/** Material 3 drawer section header (Title small, on-surface-variant), exposed as a heading to TalkBack. */
-@Composable
-private fun SectionHeader(text: String) {
-    Text(text, Modifier.padding(top = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/**
- * Material 3 navigation-drawer-item styling for a contents entry: a rounded secondary-container indicator marks
- * the current section. The 48 dp minimum height grows with wrapped titles at large font scales.
- */
-@Composable
-private fun ContentsEntry(title: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    Surface(
-        selected = selected, onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-    ) {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
-/**
- * Material 3 radio-button row: the whole row is the touch target and carries the radio semantics, so the
- * [RadioButton] itself takes no clicks. Place rows of one choice inside a `Modifier.selectableGroup()` parent.
- */
-@Composable
-internal fun ChoiceRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

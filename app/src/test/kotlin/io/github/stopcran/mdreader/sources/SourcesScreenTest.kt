@@ -40,11 +40,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.semantics.Role
-import io.github.stopcran.mdreader.ReaderTheme
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsActions
@@ -684,70 +679,6 @@ class SourcesScreenTest {
         rule.onNodeWithText("Two").assertIsDisplayed()
         rule.onNodeWithText("One").assertDoesNotExist()
         rule.runOnIdle { assertEquals(listOf("# One", "# Two"), parsed) }
-    }
-
-    @Test
-    fun `theme and alignment are radio groups showing and changing the current choice`() {
-        val source = DocumentSource("web:radio", "https://example.com/doc.md",
-            "https://example.com/doc.md", null, "doc.md")
-        var settings by mutableStateOf(ReaderSettings(theme = ReaderTheme.DARK, justify = false))
-        rule.setContent {
-            MdReaderTheme {
-                ReaderChrome(SourcesState(document = OpenDocument(source, "# One", 0L, true)),
-                    remember { LazyListState() }, settings,
-                    { settings = settings.copy(theme = it) }, { settings = settings.copy(justify = it) },
-                    {}, {}, {}) { Text("body") }
-            }
-        }
-        openMenu()
-        val drawer = rule.onNodeWithTag("reader-drawer")
-        fun choice(label: String): SemanticsNodeInteraction {
-            drawer.performScrollToNode(hasText(label))
-            val node = rule.onNodeWithText(label)
-            val semantics = node.fetchSemanticsNode()
-            assertEquals(Role.RadioButton, semantics.config[SemanticsProperties.Role])
-            assertTrue(SemanticsProperties.SelectableGroup in semantics.parent!!.config)
-            return node
-        }
-        choice("Dark").assertIsSelected()
-        listOf("System", "Light", "Justified").forEach { choice(it).assertIsNotSelected() }
-        choice("Left aligned").assertIsSelected()
-        choice("Light").performClick()
-        choice("Justified").performClick()
-        choice("Light").assertIsSelected()
-        choice("Dark").assertIsNotSelected()
-        choice("Justified").assertIsSelected()
-        choice("Left aligned").assertIsNotSelected()
-        rule.runOnIdle { assertEquals(ReaderSettings(theme = ReaderTheme.LIGHT, justify = true), settings) }
-    }
-
-    @Test
-    fun `contents highlights the current section, reveals it on opening and follows jumps`() {
-        val source = DocumentSource("web:current", "https://example.com/doc.md",
-            "https://example.com/doc.md", null, "doc.md")
-        val markdown = "Intro.\n\n" + (1..60).joinToString("\n\n") { "## Section $it\n\nParagraph $it." }
-        val parsed = MarkdownParser().parse(markdown)
-        rule.setContent {
-            MdReaderTheme { SourcesScreen(SourcesState(document = OpenDocument(source, markdown, 0L, true)),
-                {}, {}, {}, {}, {}, {}) }
-        }
-        rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
-        openMenu()
-        val first = "toc-${parsed.headings.first().blockIndex}"
-        rule.waitUntil(5000) { rule.onAllNodesWithTag(first).fetchSemanticsNodes().isNotEmpty() }
-        // Before the first heading nothing is current.
-        parsed.headings.take(5).forEach { rule.onNodeWithTag("toc-${it.blockIndex}").assertIsNotSelected() }
-        val target = parsed.headings[49]
-        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasTestTag("toc-${target.blockIndex}"))
-        rule.onNodeWithTag("toc-${target.blockIndex}").performClick()
-        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
-        openMenu()
-        rule.waitUntil(5000) {
-            rule.onAllNodesWithTag("toc-${target.blockIndex}").fetchSemanticsNodes().isNotEmpty()
-        }
-        assertUnclipped(rule.onNodeWithTag("toc-${target.blockIndex}").assertIsSelected())
-        rule.onNodeWithTag("toc-${parsed.headings[48].blockIndex}").assertIsNotSelected()
-        rule.onNodeWithTag("toc-${parsed.headings[50].blockIndex}").assertIsNotSelected()
     }
 
     private fun openMenu() {

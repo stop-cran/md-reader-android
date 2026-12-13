@@ -301,7 +301,7 @@ and percentage, System/Light/Dark theme, justified/left paragraph alignment,
 recents and URL/file actions. Drawer styling follows Material 3 (#75): section
 headers use Title small in on-surface-variant with heading semantics; Theme and
 Paragraph alignment are radio groups of 56 dp rows whose whole row is the
-selectable radio target (the reusable `ChoiceRow`); the contents entry of the
+selectable radio target (the reusable `ChoiceRow` in `DrawerItems.kt`); the contents entry of the
 current section — the last heading at or above the reader's first visible block
 (`MarkdownDocument.headingIndexAt`) — gets a navigation-drawer-item style
 secondary-container indicator and, when not fully visible on opening, is
