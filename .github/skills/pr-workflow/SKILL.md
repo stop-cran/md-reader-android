@@ -41,7 +41,12 @@ Steps run in PowerShell on Windows. `<N>` is the issue number, `<PR>` the PR num
   - When the issue requires owner approval before publication: the recorded approval names that SHA; otherwise obtain it for that head. If the issue requires approval after review, the approval must also come after the required reviews of that head and base.
   - If any of these reads or fetches fails or disagrees, stop and report; do not publish. (#32, L-022)
 - `gh pr create -R stop-cran/md-reader-android --base main --head <branch> --title "<title>" --body-file <file>`; body follows `.github/pull_request_template.md` and contains `Closes #<N>`.
-- Validation evidence (#3): run the full gate and SDK-free core commands from [Build and test](../../copilot-instructions.md#build-and-test); record each result, emulator evidence and real-device limitations. On this host, run Gradle under the limits, grant and flags in [coordinator](../coordinator/SKILL.md) step 4 (#68).
+- Validation evidence (#3): run the full gate and SDK-free core commands from [Build and test](../../copilot-instructions.md#build-and-test); record each result, emulator evidence and real-device limitations. On this host, run Gradle under the limits, grant, run reports and flags in [coordinator](../coordinator/SKILL.md) step 4 (#68).
+- Detekt pre-check for Kotlin changes, before each Gradle run or grant request; the limits it checks are in `kotlin-compose.instructions.md`. It prints upper bounds per changed file (`Lines` counts physical lines; `Funs` counts every `fun` word, so at 11 or more count per scope), the final newline and top-level declarations; check function length by eye. It works from any directory in the worktree (#83):
+  ```powershell
+  Set-Location (git rev-parse --show-toplevel); git fetch -q origin main; $b = git merge-base origin/main HEAD
+  @(git diff --name-only --diff-filter=d $b -- '*.kt') + @(git ls-files --others --exclude-standard -- '*.kt') | % { $t = [string](Get-Content -Raw -LiteralPath $_); [pscustomobject]@{ File = $_; Lines = [regex]::Matches($t, "`n").Count; Funs = [regex]::Matches($t, '\bfun\b').Count; FinalLF = $t.EndsWith("`n"); TopLevel = ([regex]::Matches($t, '(?m)^(?:@\w+(?:\([^)\n]*\))?\s+|\w+\s+)*(?:class|object|interface)\s+(\w+)') | % { $_.Groups[1].Value }) -join ',' } } | Format-Table -AutoSize
+  ```
 - Keep evidence durable and SHA-scoped: name the full SHA each result describes, with the method (commands or steps) and the observed result, on the PR or issue. Files kept only in a session (screenshots, logs) are not durable review evidence and cannot be the sole evidence; describe what they showed. Attach media only when it adds something and contains nothing private. (#32, L-030)
 
 ## 5. Independent review (separate nested session)

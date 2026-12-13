@@ -231,6 +231,7 @@ the only evidence.
 - Outcome: applied — [PR #22][pr22] supplies the scoped coordination step; no duplicate always-loaded rule.
 - Later effect (later_effect): #5 reports successful sequencing, but the report does not establish that skill loading caused it or that any RAM threshold works.
   - 2026-12-12, #32: the step did not cover restarts or when a window ends; #6 restarted after reporting a stop ([#6 reflection][ref-6-reflection]). Refinement proposed in L-042; effect unknown.
+  - 2026-12-13, #83: step 4 gains grant quoting and a process preflight (L-056). The #78 coordinator found a full gate already running when a targeted run was requested ([#78 coordinator reflection][ref-78-coord]), so overlap still arose under per-run grants; effect unknown.
 
 ### L-014 Re-establish state on resume (2026-12-12)
 - Skill/file: `pr-workflow`, proposed Resume step.
@@ -251,6 +252,7 @@ the only evidence.
 - Owner decision: pending — no owner decision on generalizing these limitations; [#23][batch].
 - Outcome: not applied (deferred to #23) — one graphics fixture and version combination.
 - Later effect (later_effect): unknown; no independent version-range check.
+  - 2026-12-13, #83: this file gained the Material 3 and Detekt bullets (L-054, L-055); the #83 reflections report no recurrence of this graphics limitation; effect unknown.
 
 ### L-016 Record owner decisions before citing them (2026-12-12)
 - Skill/file: `docs/skill-lessons.md`, owner-decision policy; coordinator and PR workflow link to it.
@@ -273,6 +275,7 @@ the only evidence.
 - Outcome: not applied (pending owner approval) — drafted in `pr-workflow` step 5 (post-approval pushes) and `docs/review-agents.md` Delta review (one SHA per review or approval).
 - Later effect (later_effect): unknown; no post-approval push under the proposed rule.
   - 2026-12-13, #68: reviews and gate results, but not approvals, may now carry to a rebased head under the rebase-only carry-forward conditions in Delta review (L-050); an owner merge approval still names one head (L-047). Effect unknown.
+  - 2026-12-13, #83: this paragraph now says "deferred to issue #N" (L-057); the post-approval rule is unchanged and the #83 reflections report no post-approval push; effect unknown.
 
 ### L-018 Validate at the decoded-input and publication boundaries (2026-12-12)
 - Skill/file: `kotlin-compose.instructions.md`, scoped Kotlin author guidance; `core.instructions.md`, `content-safety-review` and `offline-network-review` can link instead of copying.
@@ -283,6 +286,7 @@ the only evidence.
 - Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
 - Outcome: not applied (pending owner approval) — drafted as one bullet in `kotlin-compose.instructions.md` (`**/*.kt`, so `:core` and `:app`); profiles unchanged. After two independent reviews of `4a704a7` found that unconditional strict decoding and state retention contradicted D-006 (raw escapes for ordinary web identities) and D-004 (standalone reader discards prior content), the bullet now keeps only the decode-then-validate and cancellation reminders and links D-004/D-006/D-007 for identity, length and replacement rules. Slug vectors stay with the GitHub refinement and content-safety profile.
 - Later effect (later_effect): unknown; no later author preflight use.
+  - 2026-12-13, #83: this file gained the Material 3 and Detekt bullets (L-054, L-055); this bullet is unchanged and the #83 reflections report no author use of it; effect unknown.
 
 ### L-019 Key per-document state to document identity (2026-12-12)
 - Skill/file: `kotlin-compose.instructions.md`, Compose state guidance.
@@ -293,6 +297,7 @@ the only evidence.
 - Owner decision: pending — no owner decision on a guidance addition; [#23][batch].
 - Outcome: not applied (deferred to #23) — single corrected product finding; deferral does not waive state isolation.
 - Later effect (later_effect): unknown; no second identity-key incident documented.
+  - 2026-12-13, #83: this file gained the Material 3 and Detekt bullets (L-054, L-055); the #83 reflections report no identity-key incident; effect unknown.
 
 ### L-020 Qualify laziness and cost claims (2026-12-12)
 - Skill/file: `docs/DESIGN.md` conventions.
@@ -313,6 +318,7 @@ the only evidence.
 - Owner decision: pending — no owner decision on a lint note; [#23][batch].
 - Outcome: not applied (deferred to #23) — one lint case; existing resource guidance stays unchanged.
 - Later effect (later_effect): unknown; no repeat or validated cross-version behavior.
+  - 2026-12-13, #83: this file gained the Material 3 and Detekt bullets (L-054, L-055); the #83 reflections report no repeat of this lint case; effect unknown.
 
 ### L-022 Refresh main before opening a PR (2026-12-12)
 - Skill/file: `pr-workflow`, Open the PR.
@@ -324,6 +330,7 @@ the only evidence.
 - Outcome: not applied (deferred to #23) — one evidenced stale-base opening; parallel work makes recurrence plausible but does not establish it.
 - Later effect (later_effect): unknown; no second opening observed.
   - 2026-12-12, #32: no second stale-base opening observed; #25 instead published from a superseded kickoff ([#25 reflection][ref-25-reflection]). A pre-publication re-read and exact base/head check are proposed in L-043; effect unknown.
+  - 2026-12-13, #83: step 4 gains the Detekt pre-check bullet (L-055); the publication preflight is unchanged and the #83 reflections report no stale-base opening; effect unknown.
 
 ### L-023 Installed methodology dependency was not discoverable (2026-12-12)
 - Skill/file: `.github/instructions/ai-customization.instructions.md`.
@@ -385,6 +392,7 @@ the only evidence.
 - Owner decision: pending — drafted for owner approval in this #23 batch; [#23][batch].
 - Outcome: not applied (pending owner approval) — drafted as one scoped bullet in `kotlin-compose.instructions.md`; no general ban on existence assertions.
 - Later effect (later_effect): unknown; no later layout-budget change has used the proposed rule.
+  - 2026-12-13, #83: this file gained the Material 3 and Detekt bullets (L-054, L-055). #78 fixed Go to at font scale 2.0 with a regression test in `SourcesScreenTest` ([#78 reflection][ref-78-author]); whether that test asserts clipped bounds was not checked; effect unknown.
 
 ### L-029 Cover pre-31 manifest glob behavior with representative paths (2026-12-12)
 - Skill/file: manifest routing tests and `content-safety-review`.
@@ -427,6 +435,7 @@ the only evidence.
 - Owner decision: pending — no owner decision on a repository default; [#23][batch].
 - Outcome: not applied (deferred to #23) — environment-specific findings, not missing portable requirements.
 - Later effect (later_effect): unknown; no evidence of transfer to another checkout or host.
+  - 2026-12-13, #83: only this file's gate-weakening bullet changed ("propose a follow-up issue", L-057); the #83 reflections report no new Windows build workaround; effect unknown.
 
 ### L-033 Record cross-item interfaces before parallel work (2026-12-12)
 - Skill/file: `coordinator`, Map the work; roadmap or dependent issues own the actual interface.
@@ -489,7 +498,7 @@ the only evidence.
 - Owner decision: pending — no owner decision on a repository note; [#23][batch].
 - Outcome: not applied (deferred to #23) — one tool-use mistake, not a repository convention.
 - Later effect (later_effect): unknown; no second mismatch observed.
-  - 2026-12-13, #83: recurred in #78 per its author: `.Replace()` on a CRLF file silently matched nothing in PR-body edits, and an LF-normalized `WriteAllText` dropped a Kotlin file's final newline ([#78 reflection][ref-78-author]). L-055 covers only the final-newline check for Kotlin sources; this entry's replacement proposal stays not applied and was proposed to the coordinator as a follow-up.
+  - 2026-12-13, #83: recurred in #78 per its author: `.Replace()` on a CRLF file silently matched nothing in PR-body edits, and an LF-normalized `WriteAllText` dropped a Kotlin file's final newline ([#78 reflection][ref-78-author]). L-055 covers only the final-newline check for Kotlin sources; this entry's replacement proposal stays not applied and was proposed to the coordinator as a follow-up. The same PowerShell editing-hazard family appears in #76's PR-body flattening ([#76 reflection][ref-76-author]) and the #78 coordinator's "Protect PR body formatting" ([#78 coordinator reflection][ref-78-coord]).
 
 ### L-039 Keep Robolectric journal-mode workarounds inside the fixture (2026-12-12)
 - Skill/file: Android on-disk Robolectric test fixtures; `kotlin-compose.instructions.md` if it recurs.
@@ -543,6 +552,7 @@ the only evidence.
 - Owner decision: pending — adoption of this wording awaits stop-cran's approval of the final reviewed #32 snapshot. Scope context only: the owner agreed to pursue #32 in the coordinator conversation ("Ok, agree, please proceed!"), as relayed in the [#32 body][issue-32] "Owner decision" section; that is not a decision comment on this proposal.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #32 branch.
 - Later effect (later_effect): unknown; no publication has used the new preflight.
+  - 2026-12-13, #83: step 4 gains the Detekt pre-check bullet (L-055); the preflight is unchanged. #76 opened its PR from an earlier draft that cited a duplicate issue ([#76 reflection][ref-76-author]); whether it ran this preflight is not reported. Effect unknown.
 
 ### L-044 Archive reviewer sessions from the session that started them (2026-12-12)
 - Skill/file: `pr-workflow`, Merge and clean up; `coordinator`, Close honestly.
@@ -603,7 +613,7 @@ the only evidence.
 - Owner decision: accepted for the three limits — see L-047; [#68 decision][issue-68-owner]. The per-run grant and invocation are coordinator conventions, not an owner decision; the owner's merge decision on PR #71 covers their wording.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
 - Later effect (later_effect): unknown; the coordinator reports using these limits before this change, but no run has used the written rule.
-  - 2026-12-13, #83: the per-run grant was used in #60, #75, #76 and #78. Grants crossed or were not visible to the coordinator in four cases, and #76's first run started without an explicit "granted now" ([#60 reflection][ref-60-author], [#75 reflection][ref-75-author], [#76 reflection][ref-76-author], [#78 coordinator reflection][ref-78-coord]). L-056 adds grant quoting and a process preflight; effect unknown.
+  - 2026-12-13, #83: the per-run grant was used in #60, #75, #76 and #78, and grant visibility failed in each: in #60 a "granted now" crossed a later "queued" message; in #75 the coordinator says it didn't send the grant the child acted on (unresolved); in #76 several runs appeared to precede grants until the child quoted the `source_tool_call_id`, and its first run did start without an explicit "granted now"; the #78 coordinator twice missed grants that had been given ([#60 reflection][ref-60-author], [#75 reflection][ref-75-author], [#76 reflection][ref-76-author], [#78 coordinator reflection][ref-78-coord]). L-056 adds grant quoting and a process preflight; effect unknown.
 
 ### L-050 Carry results forward only across a pure rebase (2026-12-13)
 - Skill/file: `docs/review-agents.md`, Delta review (maintained rule); `coordinator` step 5 and `pr-workflow` step 5 link to it.
@@ -634,6 +644,7 @@ the only evidence.
 - Owner decision: accepted — see L-047; [#68 decision][issue-68-owner].
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #68 branch.
 - Later effect (later_effect): unknown; no window has used the check-in.
+  - 2026-12-13, #83: per their reflections, #75's emulator window ran about 5 minutes and #76 called its window short ([#75 reflection][ref-75-author], [#76 reflection][ref-76-author]); neither reports a check-in. This rule was not exercised; effect unknown.
 
 ### L-053 Keep lesson-outcome reconciliation on the guidance track (2026-12-13)
 - Skill/file: `coordinator`, Guidance track.
@@ -649,37 +660,37 @@ the only evidence.
 - Skill/file: `kotlin-compose.instructions.md` (maintained rule); `ui-gestures-review` links to it.
 - Observed: per the authors' reflections, #75 (PR #77) took light/dark × font scale 1.0/2.0 drawer screenshots in a window of about 5 minutes and put them on the PR with a written Material 3 judgement, so the coordinator could judge the design without a second window ([#75 reflection][ref-75-author]); #76 captured light, dark and landscape menus ([#76 reflection][ref-76-author]); #78 used SHA-scoped slots for font 2.0 and landscape ([#78 reflection][ref-78-author]). Not rechecked against the PRs here.
 - Expected: a chrome change gets a reviewable design judgement and evidence for the combinations it can affect, and no more.
-- Proposed: classification — missing recurring guidance (three uses). Menu and chrome changes follow Material 3; the PR records a short M3 judgement; emulator screenshots cover only the affected combinations of light/dark, font scale 1.0/2.0 and portrait/landscape, naming those skipped; evidence is SHA-scoped per `pr-workflow` step 4 (L-030).
+- Proposed: classification — missing recurring guidance (three uses). Menu and chrome changes follow Material 3; the PR records a short M3 judgement; emulator screenshots cover only the affected combinations of light/dark, font scale 1.0/2.0 and portrait/landscape, naming those skipped; screenshots supporting the judgement are attached to the PR unless private (PR #84 Review B item 9); evidence is SHA-scoped per `pr-workflow` step 4 (L-030).
 - Evidence: reflections above; the Material 3 decisions from #75, #76 and #78 in `docs/DESIGN.md`.
 - Owner decision: accepted — stop-cran selected "UI acceptance rule (M3 + screenshot matrix)" in a Desktop form, recorded by the coordinator at [#83 decision][issue-83-owner]; the detailed wording is the coordinator's expansion in the [#83 body][issue-83]. The final wording is subject to the two reviews and the owner's merge decision.
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #83 branch.
 - Later effect (later_effect): unknown; no chrome change has used the rule.
 
 ### L-055 Pre-check Detekt limits and write scripted edits literally (2026-12-13)
-- Skill/file: `kotlin-compose.instructions.md`.
-- Observed: per the authors' reflections, Detekt size rules failed exactly at their thresholds in three tasks: #75 `TooManyFunctions` 12/11 then 11/11, `LargeClass`, and `LongMethod` 60/60 ([#75 reflection][ref-75-author]); #76 `LongMethod` at 60 in `MainActivity.onCreate` ([#76 reflection][ref-76-author]); #78 `LargeClass` 600/600 in `SourcesScreenTest`, and `NewLineAtEndOfFile` after an LF-normalized `WriteAllText` ([#78 reflection][ref-78-author]). #60's first full gate failed Detekt, which a local check would have caught ([#60 reflection][ref-60-author]); #61 found no cheap `LongMethod` check before a gate ([#61 reflection][ref-61-author]). In #78 an `@"…"@` edit script turned `"?$it"` into `"?"`; it compiled and only a new unit test caught it.
+- Skill/file: `kotlin-compose.instructions.md` (limits and editing rule); `pr-workflow` step 4 (pre-check command).
+- Observed: per the authors' reflections, Detekt size rules failed at or above their thresholds in three tasks: #75 `TooManyFunctions` 12/11 then 11/11, `LargeClass` (count not reported), and `LongMethod` 60/60 ([#75 reflection][ref-75-author]); #76 `LongMethod` at 60 in `MainActivity.onCreate` ([#76 reflection][ref-76-author]); #78 `LargeClass` 600/600 in `SourcesScreenTest`, and `NewLineAtEndOfFile` after an LF-normalized `WriteAllText` ([#78 reflection][ref-78-author]). Context only: #60's first full gate failed Detekt `TooGenericExceptionThrown`, not a size rule, and its author notes a local Detekt run would have saved a gate slot ([#60 reflection][ref-60-author]); the pre-check does not cover it. #61 found no cheap `LongMethod` check before a gate, unverified as a gap ([#61 reflection][ref-61-author]). In #78 an `@"…"@` edit script turned `"?$it"` into `"?"`; it compiled and only a new unit test caught it.
 - Expected: size and format failures are found before a Gradle grant is spent, and scripted edits write text literally.
-- Proposed: classification — missing recurring guidance. State the effective limits and that they fail at the value; give an upper-bound pre-check for changed files (lines, `fun` count, final newline, top-level declarations); split code rather than suppress or raise a limit; scripted source edits use `@'…'@` or the edit tool.
-- Evidence: reflections above. The limits and test exclusions were read from `default-detekt-config.yml` in the cached detekt-core 1.23.8 jar (`LongMethod` 60 and `LargeClass` 600 without test excludes; `TooManyFunctions` 11 per scope with test excludes; `MatchingDeclarationName` and `NewLineAtEndOfFile` active); `config/detekt/detekt.yml` overrides none of them. "Fails at the value" rests on the reported 60/60, 11/11 and 600/600 failures; Detekt's source was not read. The pre-check command and the `$` loss were exercised on a scratch file and a tracked change (PR validation evidence).
+- Proposed: classification — missing recurring guidance. State the effective limits and that they fail at the value; split code rather than suppress or raise a limit; scripted source edits use `@'…'@` or the edit tool (all in `kotlin-compose.instructions.md`). The pre-check command (upper bounds for lines and `fun` words, final newline, top-level declarations of changed files) is a procedure, so it lives in `pr-workflow` step 4 (PR #84 Review B item 5).
+- Evidence: reflections above. The limits and test exclusions were read from `default-detekt-config.yml` in the cached detekt-core 1.23.8 jar (`LongMethod` 60 and `LargeClass` 600 without test excludes; `TooManyFunctions` 11 per scope with test excludes; `MatchingDeclarationName` and `NewLineAtEndOfFile` active); `config/detekt/detekt.yml` overrides none of them. "Fails at the value" rests on the reported 60/60, 11/11 and 600/600 failures; Detekt's source was not read. The pre-check command, after both reviews' fixes, and the `$` loss were exercised on a scratch file and a tracked change (PR validation evidence).
 - Owner decision: accepted — "Detekt pre-check and editing-script hygiene", see L-054; [#83 decision][issue-83-owner].
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #83 branch.
 - Later effect (later_effect): unknown; no Kotlin change has used the pre-check.
 
 ### L-056 Quote the grant in each run report; preflight running builds (2026-12-13)
 - Skill/file: `coordinator`, Coordinate resources (maintained rule; `pr-workflow` step 4, `android-emulator` and `docs/review-agents.md` link to it).
-- Observed: #60 started a run on a "granted now" that had crossed a later "queued" message ([#60 reflection][ref-60-author]). #75 acted on a forwarded grant the coordinator did not see as sent ([#75 reflection][ref-75-author]). #76's runs appeared to precede grants until the child quoted the `source_tool_call_id` it acted on, but its first run did start without an explicit "granted now" ([#76 reflection][ref-76-author]). The #78 coordinator twice read a grant missing from its visible history as a breach, and found a full gate already running when a targeted run was requested ([#78 coordinator reflection][ref-78-coord]).
+- Observed: #60 started a run on a "granted now" that had crossed a later "queued" message ([#60 reflection][ref-60-author]). #75 acted on a forwarded grant that the coordinator says it didn't send; the diagnosis is unresolved ([#75 reflection][ref-75-author]). #76's runs appeared to precede grants until the child quoted the `source_tool_call_id` it acted on, but its first run did start without an explicit "granted now" ([#76 reflection][ref-76-author]). The #78 coordinator twice read a grant missing from its visible history as a breach, and found a full gate already running when a targeted run was requested ([#78 coordinator reflection][ref-78-coord]).
 - Expected: every run is traceable to one grant, command and commit; runs do not overlap; missing visibility is not treated as a breach.
-- Proposed: classification — missing recurring guidance, plus one case of the existing grant rule not followed, for which quoting the grant in every run report is the compliance check. Grant one exact command and commit; before granting, list running Java and emulator processes with their command lines; a broader in-flight run stands in only if it covers the requested checks on the same commit; each run report quotes the grant (`source_tool_call_id` when shown, else its text), command and full SHA; a grant missing from the coordinator's view is resolved by asking once, without accusation.
-- Evidence: reflections above. The process query was exercised with and without a running `java.exe`; a live Gradle wrapper command line was not observed (no grant), the `-jar …\gradle\wrapper\gradle-wrapper.jar` form is read from `gradlew.bat`. A `source_tool_call_id` appeared on a forwarded coordinator message received in #83.
+- Proposed: classification — missing recurring guidance, plus one case of the existing grant rule not followed, for which quoting the grant in every run report is the compliance check. Grant one exact command and commit, requested with that command and the full SHA; before granting, list running Java and emulator processes with their command lines, where only a wrapper's line identifies a run; a broader in-flight run stands in only if it covers the requested checks on the same commit; the child or reviewer quotes the grant (`source_tool_call_id` when shown, else its text), command and full SHA in each run report; a grant missing from the coordinator's view is resolved by asking once, without accusation, and one that matches nothing the coordinator sent is recorded as unexplained and reported to the owner (PR #84 reviews A item 8 and B item 8).
+- Evidence: reflections above. The process query was exercised with and without a running `java.exe`; a live Gradle wrapper command line was not observed (no grant), the `-jar …\gradle\wrapper\gradle-wrapper.jar` form is read from `gradlew.bat`. That non-wrapper `java.exe` lines are daemons or workers is general Gradle knowledge, not observed here. A `source_tool_call_id` appeared on a forwarded coordinator message received in #83.
 - Owner decision: accepted — "Build-grant reporting and preflight", see L-054; [#83 decision][issue-83-owner].
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #83 branch.
 - Later effect (later_effect): unknown; no run has used the written reporting rule.
 
 ### L-057 Children propose follow-ups; the owner or coordinator files issues (2026-12-13)
 - Skill/file: `.github/copilot-instructions.md`, Work flow item 1 (maintained rule); the merge-gate line, `pr-workflow` step 5 and `gradle-build.instructions.md` no longer tell sessions to open issues.
-- Observed: child sessions filed #69 and #81 without the owner's approval ([#78 coordinator reflection][ref-78-coord]); #76 filed #79, which duplicated scope already routed to #78, and closed it ([#76 reflection][ref-76-author]). Item 1 said "Out-of-scope findings become new issues".
+- Observed: child sessions filed #69 and #81 without the owner's approval ([#78 coordinator reflection][ref-78-coord]); #76 filed [#79][issue-79] ("Follow-up from #76's emulator check"), which duplicated scope already routed to #78, and closed it ([#76 reflection][ref-76-author]). Item 1 said "Out-of-scope findings become new issues". No reflection blames item 1; that it prompted these filings is inference.
 - Expected: only the owner or the coordinator creates work items; a child's useful finding reaches them as a proposal.
-- Proposed: classification — an instruction that misdirected good work (it told every session to file issues). Item 1 says findings are proposed in the report or on the PR and only the owner or coordinator files new issues; the other three places say "tracked issue", "issue #N" or "propose a follow-up issue".
+- Proposed: classification — obstructive rule: item 1 told every session to file issues, which bypasses the coordinator's and owner's control of work items. Item 1 says findings are proposed in the report or on the PR and only the owner or coordinator files new issues; the other three places say "tracked issue", "issue #N" or "propose a follow-up issue".
 - Evidence: reflections above; the former item 1 text.
 - Owner decision: accepted — "No unapproved follow-up issues", see L-054; [#83 decision][issue-83-owner].
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #83 branch.
@@ -689,8 +700,8 @@ the only evidence.
 - Skill/file: `android-emulator`, Serve a local test document over HTTP.
 - Observed: #78 needed an `http://` recent. A host `python -m http.server` bound to 127.0.0.1, reached from the emulator through a `*.10.0.2.2.nip.io` host, worked; the server outlived its async shell and was stopped by PID after its command line was checked ([#78 reflection][ref-78-author]).
 - Expected: a repeatable recipe that does not disturb existing listeners, exposes nothing beyond the host and leaves no server behind.
-- Proposed: classification — missing guidance, one real use; added because the owner chose it. Serve a scratch folder bound to 127.0.0.1 on a Windows-assigned free port, prove the listener belongs to the started process, open `http://10.0.2.2:<port>/…`, and stop the server by its recorded PID after a command-line check. The `nip.io` long-host variant is left out: it depends on an external DNS service and served one check.
-- Evidence: [#78 reflection][ref-78-author]; in #83 the documented blocks ran on the host (ownership check `True`, document fetched, listener count 0 after stop, a foreign PID refused) and once against `MdReader_API35` with the installed app 0.1.0 (the signed f1bf385 APK did not install over it, signature mismatch): Windows assigned port 7710 and the app rendered the served document; details and the exercised text's hash are in the PR's validation evidence.
+- Proposed: classification — missing guidance, one real use; added because the owner chose it. Serve a new GUID-named scratch folder bound to 127.0.0.1 on a Windows-assigned free port, prove the listener belongs to the started process, open `http://10.0.2.2:<port>/…`, and stop the server by its recorded PID after a command-line check, before the emulator window's cleanup report, which includes it. The per-folder record, the later-shell `$dir` reset and the record guard follow PR #84 reviews A items 6-7 and B item 7. The `nip.io` long-host variant is left out: it depends on an external DNS service and served one check.
+- Evidence: [#78 reflection][ref-78-author]; in #83 the first version's blocks ran on the host (ownership check `True`, document fetched, listener count 0 after stop, a foreign PID refused) and once against `MdReader_API35` with the installed app 0.1.0 (the signed f1bf385 APK did not install over it, signature mismatch): Windows assigned port 7710 and the app rendered the served document. The revised blocks ran on the host only (no new emulator slot; the `adb` line is unchanged): ownership `True`, document fetched, the stop block failed closed without `$dir` and on a record without a PID, and printed 0 with `$dir` set in a fresh shell. Details and hashes of both texts are in the PR's validation evidence.
 - Owner decision: accepted — "Local HTTP test recipe for emulator", see L-054; [#83 decision][issue-83-owner].
 - Outcome: not applied (pending reviews, final owner approval and merge) — drafted on the #83 branch.
 - Later effect (later_effect): unknown; no later emulator check has used the recipe.
@@ -743,6 +754,7 @@ the only evidence.
 [ref-43-reflection]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7673545923
 [issue-38-move]: https://github.com/stop-cran/md-reader-android/issues/38#issuecomment-7674132116
 [issue-83]: https://github.com/stop-cran/md-reader-android/issues/83
+[issue-79]: https://github.com/stop-cran/md-reader-android/issues/79
 [issue-83-owner]: https://github.com/stop-cran/md-reader-android/issues/83#issuecomment-7681624915
 [ref-60-author]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7674946236
 [ref-61-author]: https://github.com/stop-cran/md-reader-android/issues/23#issuecomment-7675022867
