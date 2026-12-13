@@ -26,6 +26,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import io.github.stopcran.mdreader.sources.SourcesScreen
 import io.github.stopcran.mdreader.sources.SourcesViewModel
 import androidx.compose.runtime.getValue
@@ -53,13 +55,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Applied before the first frame so a forced orientation does not first show, then rotate, the content.
-        applyOrientation(readerSettings.settings.value.orientation)
+        // Main.immediate applies the saved value synchronously here, before the first frame, so a forced
+        // orientation does not first show, then rotate, the content; later changes follow without a frame.
+        lifecycleScope.launch { readerSettings.settings.collect { applyOrientation(it.orientation) } }
         setContent {
             val settings by readerSettings.settings.collectAsStateWithLifecycle()
             val settingsError by readerSettings.error.collectAsStateWithLifecycle()
             val state by sources.state.collectAsStateWithLifecycle()
-            LaunchedEffect(settings.orientation) { applyOrientation(settings.orientation) }
             LaunchedEffect(state.externalLink) {
                 state.externalLink?.let { link ->
                     sources.externalLinkShown()

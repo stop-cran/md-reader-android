@@ -341,10 +341,18 @@ requested orientation: System → `UNSPECIFIED` (the behavior before #76),
 Portrait → `SENSOR_PORTRAIT`, Landscape → `SENSOR_LANDSCAPE`; the sensor
 variants allow both sides of the forced orientation. It is applied in
 `onCreate` before the first frame, so a saved choice does not rotate the content
-after it appears, and again whenever the setting changes; a change can recreate
+after it appears, and again whenever the setting changes; both come from one
+lifecycle-scoped collector on `Main.immediate`, outside composition, so a change
+does not wait for a Compose frame. A change can recreate
 the activity, which keeps the reading position and navigation state like any
 rotation (D-008). With target SDK 36, Android 16+ ignores orientation requests
 on large screens (smallest width ≥ 600 dp); phones honor them. (#76)
+ViewModels are created with the activity's own Application, taken from its
+creation extras (`MainActivity.defaultViewModelProviderFactory`), never from
+the process-wide `AndroidViewModelFactory.getInstance` singleton, which keeps
+the first Application it saw. Production has one Application per process, but
+JVM tests create one per test, and a stale one binds settings and sources to an
+earlier test's preferences and database. (#76)
 Source details and recents management
 remain in the existing Sources sheet; normal reading has no persistent source
 notice, while loading/error/permission attention stays discoverable. (#7)
