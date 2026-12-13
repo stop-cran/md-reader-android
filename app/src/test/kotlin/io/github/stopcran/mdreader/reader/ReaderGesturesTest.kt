@@ -1,5 +1,6 @@
 package io.github.stopcran.mdreader.reader
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -139,6 +140,51 @@ class ReaderGesturesTest {
             assertEquals("next", linkAt(Offset(next.center.x, result.getLineTop(1) + 0.5f), result, links)?.target)
             // Blank space after the line-ending link is not part of it.
             assertNull(linkAt(Offset(result.size.width - 1f, end.center.y), result, links))
+        }
+    }
+
+    @Test
+    fun `both halves of line-final link glyphs hit across line breaks and at text end in LTR and RTL`() {
+        val layouts = mutableMapOf<String, TextLayoutResult>()
+        val fixtures = mapOf("LTR" to "ab \ncd ef", "RTL" to "\u05D0\u05D1 \n\u05D2\u05D3 \u05D4\u05D5")
+        val links = listOf(MarkdownLink(0, 6, "spanning"), MarkdownLink(7, 9, "text-end"))
+        rule.setContent {
+            MdReaderTheme {
+                Column {
+                    fixtures.forEach { (direction, text) ->
+                        androidx.compose.material3.Text(
+                            text, Modifier.fillMaxWidth(), onTextLayout = { layouts[direction] = it },
+                        )
+                    }
+                }
+            }
+        }
+        rule.runOnIdle {
+            fixtures.forEach { (direction, text) ->
+                val result = requireNotNull(layouts[direction])
+                assertEquals("$direction line count", 2, result.lineCount)
+                assertEquals("$direction first line end includes newline", 4, result.getLineEnd(0))
+                assertEquals("$direction final line ends at text end", text.length, result.getLineEnd(1))
+                links.forEach { link ->
+                    val firstLine = result.getLineForOffset(link.start)
+                    val lastLine = result.getLineForOffset(link.end - 1)
+                    assertEquals("$direction ${link.target} first line",
+                        if (link.target == "spanning") 0 else 1, firstLine)
+                    assertEquals("$direction ${link.target} last line", 1, lastLine)
+                    (firstLine..lastLine).forEach { line ->
+                        // The linked space before the newline pins the non-visible line end too.
+                        val glyph = minOf(link.end, result.getLineEnd(line)) - 1
+                        val lastGlyph = if (text[glyph] == '\n') glyph - 1 else glyph
+                        val box = result.getBoundingBox(lastGlyph)
+                        val label = "$direction ${link.target} line $line final glyph $lastGlyph"
+                        assertTrue("$label has nonzero bounds", box.width > 0f && box.height > 0f)
+                        listOf(0.25f, 0.75f).forEach { fraction ->
+                            val tap = Offset(box.left + box.width * fraction, box.center.y)
+                            assertEquals("$label at $fraction", link.target, linkAt(tap, result, links)?.target)
+                        }
+                    }
+                }
+            }
         }
     }
 
