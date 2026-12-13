@@ -32,11 +32,18 @@ fun interface HttpTransport {
         runInterruptible(Dispatchers.IO) { get(url, headers) }
 }
 
-class UrlConnectionTransport(
-    private val maximumBytes: Int = DocumentPolicy.MAX_BYTES,
-    private val accept: String = "text/markdown, text/plain, application/json",
-    private val totalTimeoutMs: Long? = null,
+class UrlConnectionTransport internal constructor(
+    private val maximumBytes: Int,
+    private val accept: String,
+    private val totalTimeoutMs: Long?,
+    private val openConnection: (URI) -> HttpURLConnection,
 ) : HttpTransport {
+    constructor(
+        maximumBytes: Int = DocumentPolicy.MAX_BYTES,
+        accept: String = "text/markdown, text/plain, application/json",
+        totalTimeoutMs: Long? = null,
+    ) : this(maximumBytes, accept, totalTimeoutMs, { it.toURL().openConnection() as HttpURLConnection })
+
     override fun get(url: String, headers: Map<String, String>): HttpResult = fetch(url, headers, { false }) {}
 
     override suspend fun getCancellable(url: String, headers: Map<String, String>): HttpResult {
@@ -75,7 +82,7 @@ class UrlConnectionTransport(
             require(current.scheme in listOf("http", "https") && current.host != null && current.userInfo == null) {
                 "Unsupported redirect URL"
             }
-            val connection = current.toURL().openConnection() as HttpURLConnection
+            val connection = openConnection(current)
             onConnection(connection)
             try {
                 // A disconnect before connecting does not stop a later connect, so the flag is checked as well.
