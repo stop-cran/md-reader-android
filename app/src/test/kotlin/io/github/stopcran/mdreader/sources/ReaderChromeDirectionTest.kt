@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -90,16 +91,16 @@ class ReaderChromeDirectionTest {
             swipe(Offset(2f, handle.bottom - viewport.top + 16f * density),
                 Offset(120f, handle.bottom - viewport.top + 16f * density))
         }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         rule.onNodeWithTag("reader-menu-handle").performTouchInput {
             swipe(Offset(2f, centerY), Offset(width + 120f, centerY))
         }
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         val sheet = rule.onNodeWithTag("reader-drawer-sheet").fetchSemanticsNode().boundsInRoot
         assertEquals(viewport.left, sheet.left, 0.5f)
         assertTrue(sheet.right < viewport.right)
         val layouts = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithText("Close menu").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+        rule.onNodeWithText("Contents").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
             it(layouts)
         }
         assertEquals(direction, layouts.single().layoutInput.layoutDirection)
@@ -107,10 +108,10 @@ class ReaderChromeDirectionTest {
         rule.onNodeWithTag("reader-drawer-sheet").performTouchInput {
             swipe(Offset(width - 16f, centerY), Offset(2f, centerY))
         }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         rule.onNodeWithTag("reader-menu-handle").performSemanticsAction(SemanticsActions.OnClick) { it() }
-        rule.onNodeWithText("Close menu").performClick()
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").performClick()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
     }
 
     private fun assertMarkerOnPhysicalLeft(handle: ComposeRect, density: Float) {

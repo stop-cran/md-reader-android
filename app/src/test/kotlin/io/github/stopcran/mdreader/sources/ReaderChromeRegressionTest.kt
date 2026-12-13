@@ -59,7 +59,7 @@ class ReaderChromeRegressionTest {
         rule.runOnIdle {
             assertTrue("Selection handles must be shown", rule.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
         }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
     }
 
     @Test
@@ -88,7 +88,7 @@ class ReaderChromeRegressionTest {
         rule.runOnIdle { assertTrue("A link drag must not follow the link", followed.isEmpty()) }
         val after = reader.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
         assertTrue("The reader must scroll: $before -> $after", after > before)
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
     }
 
     @Test
@@ -112,7 +112,7 @@ class ReaderChromeRegressionTest {
             up()
         }
         rule.mainClock.advanceTimeBy(800)
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         rule.runOnIdle { assertTrue("A claimed swipe must not follow the link", followed.isEmpty()) }
     }
 
@@ -125,15 +125,15 @@ class ReaderChromeRegressionTest {
         ))
         rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
         openMenu()
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         rule.runOnIdle { state = state.copy(openingToken = "reopened") }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         openMenu()
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         rule.runOnIdle {
             state = state.copy(document = OpenDocument(source.copy(identity = "web:second"), "# Second", 0L, true))
         }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         rule.onNodeWithText("Second").assertIsDisplayed()
     }
 

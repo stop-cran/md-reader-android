@@ -438,13 +438,13 @@ class SourcesScreenTest {
         rule.onNodeWithTag("reader-menu-handle").performTouchInput {
             swipe(Offset(2f, centerY), Offset(width + 120f, centerY))
         }
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         rule.runOnIdle { dispatcher!!.onBackPressed() }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         rule.runOnIdle { assertEquals(0, backs); dispatcher!!.onBackPressed(); assertEquals(1, backs) }
         openMenu()
-        rule.onNodeWithText("Close menu").performClick()
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").performClick()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
     }
 
     @Test
@@ -522,7 +522,7 @@ class SourcesScreenTest {
         rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("reader-menu-handle").performTouchInput { click(Offset(width - 4f, centerY)) }
         rule.runOnIdle { assertEquals("https://example.com/far.md", followed) }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
 
         rule.runOnIdle {
             state = state.copy(document = OpenDocument(source.copy(identity = "web:handle-scroll"),
@@ -534,7 +534,7 @@ class SourcesScreenTest {
         }
         rule.waitForIdle()
         assertTrue(rule.onAllNodesWithText("Paragraph 1.").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
     }
 
 
@@ -552,9 +552,9 @@ class SourcesScreenTest {
             }
         }
         openMenu()
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         rule.onRoot().performTouchInput { click(Offset(width - 5f, centerY)) }
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         rule.runOnIdle { assertEquals(0, backs) }
     }
 
@@ -577,7 +577,7 @@ class SourcesScreenTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { dispatcher!!.onBackPressed() }
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithText("Close menu").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
         rule.runOnIdle { assertEquals(0, backs) }
     }
 
@@ -589,9 +589,9 @@ class SourcesScreenTest {
         val state = SourcesState(document = OpenDocument(source, "# Title", 0L, true), openingToken = "kept")
         restoration.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
         openMenu()
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         restoration.emulateSavedInstanceStateRestore()
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
     }
 
     @Test
@@ -610,7 +610,7 @@ class SourcesScreenTest {
         rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
         assertUnclipped(rule.onNodeWithTag("reader-menu-handle"))
         openMenu()
-        assertUnclipped(rule.onNodeWithText("Close menu"))
+        assertUnclipped(rule.onNodeWithContentDescription("Close menu"))
         rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
         val drawer = rule.onNodeWithTag("reader-drawer")
         listOf("Go to line", "Go to percentage", "System", "Light", "Dark", "Justified", "Left aligned").forEach {
@@ -641,14 +641,14 @@ class SourcesScreenTest {
             rule.onNodeWithTag("go-to-line", useUnmergedTree = true).performScrollTo()
                 .performTextReplacement(line.toString())
             rule.onNodeWithText("Go to line").performScrollTo().performClick()
-            rule.onNodeWithText("Close menu").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
             openMenu()
             showGoTo(3)
             val shown = rule.onNodeWithTag("go-to-line", useUnmergedTree = true).performScrollTo()
                 .fetchSemanticsNode().config[SemanticsProperties.EditableText].text
             assertEquals("Line $line round trip", line.toString(), shown)
             rule.onNodeWithTag("reader-drawer").performScrollToIndex(0)
-            rule.onNodeWithText("Close menu").performClick()
+            rule.onNodeWithContentDescription("Close menu").performClick()
         }
     }
 
@@ -670,9 +670,9 @@ class SourcesScreenTest {
         rule.waitUntil(5000) { rule.runOnIdle { parsed.size == 1 } }
         rule.waitUntil(5000) { rule.onAllNodesWithText("One").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("One").assertIsDisplayed()
-        rule.onNodeWithText("Close menu").performClick()
+        rule.onNodeWithContentDescription("Close menu").performClick()
         openMenu()
-        rule.onNodeWithText("Close menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Close menu").assertIsDisplayed()
         rule.runOnIdle { text = "# Two" }
         rule.waitUntil(5000) { rule.runOnIdle { parsed.size >= 2 } }
         rule.waitUntil(5000) { rule.onAllNodesWithText("Two").fetchSemanticsNodes().isNotEmpty() }
