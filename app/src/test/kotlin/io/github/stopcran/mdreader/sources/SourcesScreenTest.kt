@@ -33,6 +33,8 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.geometry.Offset
@@ -615,10 +617,12 @@ class SourcesScreenTest {
             drawer.performScrollToNode(hasText(it))
             assertUnclipped(rule.onNodeWithText(it).performScrollTo())
         }
-        listOf("go-to-line", "go-to-percent", "go-to-slider").forEach {
+        listOf("go-to-line", "go-to-percent").forEach {
             drawer.performScrollToNode(hasText("Go to line"))
             assertUnclipped(rule.onNodeWithTag(it, useUnmergedTree = true).performScrollTo())
         }
+        drawer.performScrollToNode(hasText("Go to line"))
+        rule.assertSliderUnclipped()
     }
 
     @Test
@@ -685,14 +689,31 @@ class SourcesScreenTest {
         val node = interaction.fetchSemanticsNode()
         val visible = node.boundsInRoot
         assertTrue("Clipped bounds $visible vs laid-out size ${node.size} at ${node.positionInRoot}, " +
-            "parent ${node.parent?.boundsInRoot}, tag ${node.config.getOrNull(SemanticsProperties.TestTag)}, " +
-            "focused ${node.config.getOrNull(SemanticsProperties.Focused)}, layers " +
-            node.layoutInfo.getModifierInfo().joinToString { "${it.modifier}=${it.coordinates.size}" },
+            "parent ${node.parent?.boundsInRoot}, tag ${node.config.getOrNull(SemanticsProperties.TestTag)}",
             !visible.isEmpty && visible.width >= node.size.width - 1f && visible.height >= node.size.height - 1f)
     }
 
     private fun showGoTo(index: Int) {
         rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("reader-drawer").performScrollToIndex(index)
+    }
+}
+
+/**
+ * Material3 1.5's Slider widens one internal layer by its thumb overhang and pads it back (measured at 2x font:
+ * that layer 312 px, the slider and its track/thumb layer 292 px in a 292 px drawer), so its semantics size
+ * exceeds the drawer although nothing is cut off. Check the outer slider and its innermost (drag, track and
+ * thumb) layer instead.
+ */
+private fun SemanticsNodeInteractionsProvider.assertSliderUnclipped() {
+    val node = onNodeWithTag("go-to-slider", useUnmergedTree = true).performScrollTo().fetchSemanticsNode()
+    val parent = requireNotNull(node.parent).boundsInRoot
+    val layers = node.layoutInfo.getModifierInfo()
+    listOf(layers.first(), layers.last()).forEach { layer ->
+        val bounds = layer.coordinates.boundsInRoot()
+        val size = layer.coordinates.size
+        assertTrue("Slider layer ${layer.modifier} clipped: $bounds vs $size in $parent",
+            !bounds.isEmpty && bounds.width >= size.width - 1f && bounds.height >= size.height - 1f &&
+                bounds.left >= parent.left - 0.5f && bounds.right <= parent.right + 0.5f)
     }
 }
