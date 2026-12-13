@@ -303,9 +303,12 @@ headers use Title small in on-surface-variant with heading semantics; Theme and
 Paragraph alignment are radio groups of 56 dp rows whose whole row is the
 selectable radio target (the reusable `ChoiceRow` in `DrawerItems.kt`); the contents entry of the
 current section — the last heading at or above the reader's first visible block
-(`MarkdownDocument.headingIndexAt`) — gets a navigation-drawer-item style
+(`MarkdownDocument.headingIndexAt`), or above its last visible block once a
+scrolled document reaches its end, so the final sections can be current — gets a navigation-drawer-item style
 secondary-container indicator and, when not fully visible on opening, is
-scrolled to a third of the drawer height. Contents entries are a custom surface
+scrolled to a third of the drawer height. That scroll may move the drawer header
+(title, Close icon, status) out of view; scrim tap, swipe and Back still close the
+drawer, and scrolling up restores it (accepted tradeoff, PR #77 review). Contents entries are a custom surface
 with a 48 dp minimum height that grows with wrapped titles at large font scales. Drawer metadata is parsed off the main thread on
 first drawer use and cached per document text, so reopening does not re-parse;
 a text change cancels the pending parse coroutine. The parser itself is not

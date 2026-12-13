@@ -110,6 +110,16 @@ class ReaderMenuStyleTest {
         assertUnclipped(rule.onNodeWithTag("toc-${target.blockIndex}").assertIsSelected())
         rule.onNodeWithTag("toc-${parsed.headings[48].blockIndex}").assertIsNotSelected()
         rule.onNodeWithTag("toc-${parsed.headings[50].blockIndex}").assertIsNotSelected()
+
+        // The last section cannot reach the top of the reader; at the end it is still the current one.
+        val last = parsed.headings.last()
+        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasTestTag("toc-${last.blockIndex}"))
+        rule.onNodeWithTag("toc-${last.blockIndex}").performClick()
+        rule.onNodeWithContentDescription("Close menu").assertDoesNotExist()
+        openMenu()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("toc-${last.blockIndex}").fetchSemanticsNodes().isNotEmpty() }
+        assertUnclipped(rule.onNodeWithTag("toc-${last.blockIndex}").assertIsSelected())
+        rule.onNodeWithTag("toc-${parsed.headings[parsed.headings.size - 2].blockIndex}").assertIsNotSelected()
     }
 
     private fun openMenu() {

@@ -256,7 +256,16 @@ private fun DrawerContents(
 ) {
     val document = contents.document
     val current by remember(document, listState) {
-        derivedStateOf { document?.headingIndexAt(listState.firstVisibleItemIndex) }
+        derivedStateOf {
+            // At the end of a scrolled document the last headings can never reach the top: use the last visible one.
+            val atEnd = !listState.canScrollForward && listState.canScrollBackward
+            val block = if (atEnd) {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: listState.firstVisibleItemIndex
+            } else {
+                listState.firstVisibleItemIndex
+            }
+            document?.headingIndexAt(block)
+        }
     }
     val drawerList = rememberLazyListState()
     // Bring the current section into view once per opening (and per parsed text), with earlier entries above it.
