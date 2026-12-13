@@ -277,7 +277,8 @@ private fun GoToField(
 
 /**
  * Places [action] beside [field], centered on its outline, or end-aligned below it when the field would be
- * narrower than [FIELD_MIN_WIDTH] (narrow drawers, large font scales).
+ * narrower than [FIELD_MIN_WIDTH] scaled by the font scale, so the field's floating label stays on one line at
+ * large font scales (narrow drawers too).
  */
 @Composable
 private fun FieldWithAction(field: @Composable () -> Unit, action: @Composable () -> Unit) {
@@ -285,7 +286,7 @@ private fun FieldWithAction(field: @Composable () -> Unit, action: @Composable (
         val width = constraints.maxWidth
         val gap = FIELD_GAP.roundToPx()
         val button = actions.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val inline = width - button.width - gap >= FIELD_MIN_WIDTH.roundToPx()
+        val inline = width - button.width - gap >= (FIELD_MIN_WIDTH * fontScale).roundToPx()
         val fieldWidth = if (inline) width - button.width - gap else width
         val input = fields.first()
             .measure(constraints.copy(minWidth = fieldWidth, maxWidth = fieldWidth, minHeight = 0))

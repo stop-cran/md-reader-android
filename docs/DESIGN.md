@@ -332,7 +332,8 @@ document are Material 3 list items with a leading icon; a recent shows its web
 address without the scheme, or "On this device", as a single supporting line.
 Go to line and Go to percentage are tonal buttons beside their fields, centered
 on the outline, and wrap below the field (end-aligned) when the field would be
-narrower than 120 dp; the keyboard's Go action does the same jump, and range
+narrower than 120 dp times the font scale, so the floating label stays on one
+line at large text (#78 emulator pass); the keyboard's Go action does the same jump, and range
 errors show below both. Drawer metadata is parsed off the main thread on
 first drawer use and cached per document text, so reopening does not re-parse;
 a text change cancels the pending parse coroutine. The parser itself is not

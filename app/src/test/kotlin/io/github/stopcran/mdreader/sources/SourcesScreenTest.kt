@@ -633,6 +633,27 @@ class SourcesScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h914dp-port")
+    fun `go to buttons wrap below their fields at double font scale so labels stay on one line`() {
+        val source = DocumentSource("web:large", "https://example.com/doc.md",
+            "https://example.com/doc.md", null, "doc.md")
+        val state = SourcesState(document = OpenDocument(source,
+            "# Heading\n\n" + (1..20).joinToString("\n\n") { "Paragraph $it." }, 0L, true))
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty() }
+        openMenu()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Preparing Markdown…").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("reader-drawer").performScrollToNode(hasText("Go to line"))
+        val field = rule.onNodeWithTag("go-to-line", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val button = rule.onNodeWithText("Go to line").fetchSemanticsNode().boundsInRoot
+        assertTrue("Go to line at $button should sit below its field at $field", button.top >= field.bottom)
+    }
+
+    @Test
     fun `go to a line inside a multi-line block reads back the same line`() {
         val source = DocumentSource("web:lines", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
