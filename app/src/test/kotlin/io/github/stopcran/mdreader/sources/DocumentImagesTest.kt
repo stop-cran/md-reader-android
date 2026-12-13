@@ -30,6 +30,97 @@ class DocumentImagesTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
+    fun `same document retry keeps offline files and errors visible until recovery`() = runBlocking {
+        val bytes = png()
+        var offline = true
+        val store = ImageStore(temporary.newFolder(), HttpTransport { url, _ ->
+            if (offline && url.endsWith("/missing.png")) throw IOException("offline")
+            HttpResult(200, bytes, "image/png", null, null)
+        }, syncDirectory = {})
+        val updates = mutableListOf<ImagesState>()
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) {
+            updates.add(it)
+            if (it.total > 0 && !it.loading) done.complete(it)
+        }
+        val document = document("![saved](saved.png) and ![missing](missing.png)")
+        loader.open(document)
+        val first = withTimeout(10_000) { done.await() }
+
+        offline = false
+        updates.clear()
+        done = CompletableDeferred()
+        loader.open(document, refresh = true)
+        val recovered = withTimeout(10_000) { done.await() }
+
+        assertEquals("Retry replaced the published snapshot", first.copy(loading = true), updates.first())
+        assertTrue("Retry hid a saved image", updates.all { it.total == 2 && "saved.png" in it.files })
+        assertTrue("Retry hid the error before recovery",
+            updates.takeWhile { "missing.png" !in it.files }.all { it.failures == first.failures })
+        assertEquals(setOf("saved.png", "missing.png"), recovered.files.keys)
+        assertTrue(recovered.failures.isEmpty())
+
+        updates.clear()
+        loader.open(document("![other](other.png)"))
+        assertEquals("Changed Markdown should start from empty image state", listOf(ImagesState()), updates)
+    }
+
+    @Test
+    fun `retry that fails before loading keeps the published images and stops loading`() = runBlocking {
+        val bytes = png()
+        var unavailable = false
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            HttpResult(200, bytes, "image/png", null, null)
+        }, syncDirectory = {})
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { if (unavailable) throw IOException("store unavailable") else store }) {
+            if (it.total > 0 && !it.loading) done.complete(it)
+        }
+        val document = document("![image](image.png)")
+        loader.open(document)
+        val first = withTimeout(10_000) { done.await() }
+
+        unavailable = true
+        done = CompletableDeferred()
+        loader.open(document, refresh = true)
+        val failed = withTimeout(10_000) { done.await() }
+
+        assertEquals(first.total, failed.total)
+        assertEquals(first.files, failed.files)
+        assertEquals(mapOf("" to "store unavailable"), failed.failures)
+    }
+
+    @Test
+    fun `changed image base or source identity resets image state`() = runBlocking {
+        val bytes = png()
+        val store = ImageStore(temporary.newFolder(), HttpTransport { _, _ ->
+            HttpResult(200, bytes, "image/png", null, null)
+        }, syncDirectory = {})
+        val updates = mutableListOf<ImagesState>()
+        var done = CompletableDeferred<ImagesState>()
+        val loader = DocumentImages(this, { store }) {
+            updates.add(it)
+            if (it.total > 0 && !it.loading) done.complete(it)
+        }
+        val text = "![image](image.png)"
+        val base = "https://example.com/doc.md"
+        val moved = "https://example.com/v2/doc.md"
+        val variants = listOf(
+            OpenDocument(DocumentSource(base, base, moved, null, "doc"), text, 0, true),
+            OpenDocument(DocumentSource("web:other", base, moved, null, "doc"), text, 0, true),
+        )
+        loader.open(document(text))
+        withTimeout(10_000) { done.await() }
+        for (variant in variants) {
+            updates.clear()
+            done = CompletableDeferred()
+            loader.open(variant, refresh = true)
+            assertEquals("${variant.source} should start from empty image state", ImagesState(), updates.first())
+            withTimeout(10_000) { done.await() }
+        }
+    }
+
+    @Test
     fun `failed retry keeps offline completeness and reports image error`() = runBlocking {
         var fail = false
         val bytes = png()

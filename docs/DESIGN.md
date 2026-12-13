@@ -426,15 +426,23 @@ slot); the completeness denominator includes all distinct targets, including
 unsupported and over-limit ones. Automatic opening fills missing copies only;
 Sources shows "N of M images offline", individual errors, the count-limit notice,
 and Retry / refresh images. Retry refreshes eligible targets but keeps existing
-copies on any network, type, decode, size or publication failure. All saved copies
-are exposed before network attempts, so one missing image cannot hide later
-offline copies. Targets resolving to the same URL (for example `a.png` and `./a.png`)
-are fetched and published once and updated together, so a refresh never leaves one
-alias pointing at a removed predecessor. A new document/text cancels old
-preparation: cancellation disconnects the active image connection, each image
-body must finish within 60 s in total (the 15 s read timeout only measures
-inactivity), and a late response is checked for cancellation before publication
-and cannot update a newer UI.
+copies on any network, type, decode, size or publication failure. For unchanged
+Markdown and image base, retry preserves the displayed count, copies and errors
+while loading, keeping the same Retry control in place as results arrive. All
+saved copies are exposed before network attempts, so one missing image cannot hide
+later offline copies. Targets resolving to the same URL (for example `a.png` and
+`./a.png`) are fetched and published once and updated together, so a refresh never
+leaves one alias pointing at a removed predecessor. A new document, changed text
+or changed image base cancels old preparation. Cancellation disconnects the active image
+connection and is checked after connecting, before waiting for response headers.
+It can still wait for DNS or an in-progress connection/handshake. Disconnect is
+verified to unblock a stalled body read only for a close-delimited body on the
+host JDK; for Content-Length or chunked bodies there, and on Android's
+`HttpURLConnection`, it is unverified and a stalled read may last until the 15 s
+read timeout. Each image body
+must finish within 60 s in total (the 15 s read timeout only measures inactivity).
+A late response is checked for cancellation before publication and cannot update
+a newer UI. (#49)
 
 Each response is streamed to at most 2 MiB, and must have both an allowed MIME
 type and matching decoder-detected PNG, JPEG or WebP type. Bounds are checked
