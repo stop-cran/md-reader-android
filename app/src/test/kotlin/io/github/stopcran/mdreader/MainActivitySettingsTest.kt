@@ -55,10 +55,12 @@ class MainActivitySettingsTest {
         composeRule.onNodeWithTag("reader-drawer").performScrollToNode(hasText("Dark"))
         composeRule.onNodeWithText("Dark").performScrollTo().performClick()
         val message = activity.getString(R.string.settings_failed)
-        pumpMainUntil({
-            "sources.error=${sources.state.value.error}, settings.error=${settings.error.value}, " +
-                "settings=${settings.settings.value}, previous=$previous"
-        }) { sources.state.value.error == message && settings.error.value == null }
+        // The failure is published from the ViewModel's IO writer; MainActivity forwards it from a LaunchedEffect,
+        // which needs compose frames rather than only the main looper.
+        pumpMainUntil({ "settings.error=${settings.error.value}, settings=${settings.settings.value}" }) {
+            settings.error.value != null || sources.state.value.error == message
+        }
+        composeRule.waitUntil(5000) { sources.state.value.error == message && settings.error.value == null }
         composeRule.runOnIdle { assertEquals(previous, settings.settings.value) }
         composeRule.onNodeWithTag("reader-drawer").performScrollToIndex(0)
         composeRule.onNodeWithText("Close menu").performClick()
