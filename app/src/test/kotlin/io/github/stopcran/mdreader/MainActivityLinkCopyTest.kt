@@ -21,7 +21,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 35])
 class MainActivityLinkCopyTest {
-    @get:Rule
+    // Opening a document persists a navigation stack that would restore in the next MainActivity test.
+    @get:Rule(order = 0)
+    val storage = ResetAppStorage()
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
