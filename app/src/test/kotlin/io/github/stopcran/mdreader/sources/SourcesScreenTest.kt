@@ -685,7 +685,9 @@ class SourcesScreenTest {
         val node = interaction.fetchSemanticsNode()
         val visible = node.boundsInRoot
         assertTrue("Clipped bounds $visible vs laid-out size ${node.size} at ${node.positionInRoot}, " +
-            "parent ${node.parent?.boundsInRoot}, tag ${node.config.getOrNull(SemanticsProperties.TestTag)}",
+            "parent ${node.parent?.boundsInRoot}, tag ${node.config.getOrNull(SemanticsProperties.TestTag)}, " +
+            "focused ${node.config.getOrNull(SemanticsProperties.Focused)}, layers " +
+            node.layoutInfo.getModifierInfo().joinToString { "${it.modifier}=${it.coordinates.size}" },
             !visible.isEmpty && visible.width >= node.size.width - 1f && visible.height >= node.size.height - 1f)
     }
 
