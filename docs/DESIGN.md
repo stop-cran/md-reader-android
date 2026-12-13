@@ -415,8 +415,11 @@ an unresolvable reason that is shown (never silently dropped).
   candidates and README downloads use the transport's cancellable request, so
   cancelling the load (for example by navigating away) closes the in-flight
   request, issues no further request and publishes nothing; a cancelled README
-  transfer is not reported as an unavailable README. Ordinary document
-  downloads are unchanged. (#60)
+  transfer is not reported as an unavailable README. The transport's
+  cancellation limits in D-011 also apply: a request can still wait for DNS or
+  an in-progress connection, and a stalled body read on Android may last until
+  the read timeout. Any failure of a cancelled request is reported as
+  cancellation. Ordinary document downloads are unchanged. (#60)
 
 **D-011 Bounded offline raster images** — Image preparation is a separate,
 cancellable job after document display, never awaited by navigation or position

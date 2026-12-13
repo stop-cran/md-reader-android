@@ -3,9 +3,14 @@ package io.github.stopcran.mdreader.data
 import io.github.stopcran.mdreader.core.DocumentPolicy
 import io.github.stopcran.mdreader.core.github.FolderRequest
 import io.github.stopcran.mdreader.core.github.GitHubApi
+import java.io.InterruptedIOException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -117,6 +122,29 @@ class GitHubFoldersTest {
         val failed = folders.markdown(contents.location, contents.listing)
         assertTrue(failed.text.contains("HTTP 503"))
         assertFalse(failed.complete)
+    }
+
+    @Test
+    fun `a README transfer interrupted by cancellation is not reported as unavailable`() = runBlocking<Unit> {
+        val readme = "https://raw.githubusercontent.com/o/r/main/docs/README.md"
+        routes = mapOf("$api/contents/docs?ref=main" to result(200,
+            """[{"name":"README.md","path":"docs/README.md","type":"file"}]"""))
+        val interrupting = GitHubFolders(object : HttpTransport {
+            override fun get(url: String, headers: Map<String, String>) = routes[url] ?: result(404, "")
+
+            override suspend fun getCancellable(url: String, headers: Map<String, String>): HttpResult {
+                if (url != readme) return get(url, headers)
+                // As the real transport does when cancellation closes the socket mid-read.
+                currentCoroutineContext().cancel()
+                throw InterruptedIOException("Download cancelled")
+            }
+        })
+        val contents = interrupting.load(FolderRequest("o", "r", listOf("main", "docs")))
+        var generated: GeneratedListing? = null
+        val call = async { generated = interrupting.markdown(contents.location, contents.listing) }
+        call.join()
+        assertTrue(call.isCancelled)
+        assertNull("Cancellation became an unavailable README notice", generated)
     }
 
     @Test
