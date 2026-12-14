@@ -20,7 +20,7 @@ CI checks: **Build**, **Core (SDK-free)**. Install/emulator and release details:
 
 ## Work flow
 
-1. Every change belongs to a GitHub issue in this repo. Out-of-scope findings become new issues, not drive-by edits.
+1. Every change belongs to a GitHub issue in this repo. Out-of-scope findings are proposed as follow-ups in your report or on the PR, not made as drive-by edits; only the owner or the coordinator files new issues (#83).
 2. One issue → one branch in its own **git worktree** → one session (nested under a coordinator session for long multi-item work) → one PR into `main` with `Closes #N`.
 3. Independent review runs in a **separate nested session** that drives the profiles in `.github/agents/`. The author session does not review its own PR. Findings are adjudicated on the PR.
 4. Merge to `main` when the gates pass. Always aim to merge; before ending a session, explicitly flag any uncommitted, unpushed, unreviewed or unmerged work.
@@ -32,7 +32,7 @@ Multi-item coordination and post-merge reflection: `.github/skills/coordinator/S
 
 - PR links its issue and completes `.github/pull_request_template.md`: validation evidence, what was **not** tested on a real device, review record.
 - Build, tests, Android lint errors and Detekt pass; CI **Build** and **Core (SDK-free)** are green.
-- Independent review findings are fixed, or explicitly deferred to a new issue.
+- Independent review findings are fixed, or explicitly deferred to a tracked issue.
 - `docs/DESIGN.md` is updated when a decision or invariant changes.
 
 ## Parallel work

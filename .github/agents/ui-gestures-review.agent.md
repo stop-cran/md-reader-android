@@ -14,6 +14,6 @@ Check that:
 - Theme defaults to follow-system; dark/light/system switch without losing position.
 - Rotation, process death and app restart keep reading state (state is persisted, not only in UI).
 - Accessibility: content descriptions, touch target sizes, font scaling.
-- The PR states what was verified on emulator and what was not tested on a real device.
+- The PR states what was verified on emulator and what was not tested on a real device; menu and chrome changes meet the Material 3 judgement and screenshot-coverage rule in `.github/instructions/kotlin-compose.instructions.md` (#83).
 
 Follow the rules and report contract in `docs/review-agents.md`.
