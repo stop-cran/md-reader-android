@@ -284,7 +284,7 @@ private fun DocumentReading(
         if (hasStatus) {
             FilledTonalIconButton(
                 onClick = onSources,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(48.dp)
                     .testTag("reader-status-control")
                     .semantics { contentDescription = statusDescription },
             ) {
