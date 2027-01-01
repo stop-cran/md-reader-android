@@ -360,11 +360,16 @@ class SourcesScreenTest {
         val visibleDp = visible.height / rule.density.density
         assertTrue("Visible attention height: ${visibleDp}dp", visibleDp >= 48f)
         assertUnclipped(status)
-        val finalParagraph = rule.onNodeWithText("Final paragraph.").performScrollTo().assertIsDisplayed()
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithTag("markdown-reader").fetchSemanticsNodes().isNotEmpty()
+        }
+        val reader = rule.onNodeWithTag("markdown-reader")
+        reader.performScrollToNode(hasText("Final paragraph."))
+        val finalParagraph = rule.onNodeWithText("Final paragraph.").assertIsDisplayed()
+        val finalBottom = finalParagraph.fetchSemanticsNode().boundsInRoot.bottom
         assertTrue(
-            "Final paragraph bottom ${finalParagraph.fetchSemanticsNode().boundsInRoot.bottom} " +
-                "must be above reader status top ${visible.top}",
-            finalParagraph.fetchSemanticsNode().boundsInRoot.bottom <= visible.top,
+            "Final paragraph bottom $finalBottom must be above reader status top ${visible.top}",
+            finalBottom <= visible.top,
         )
     }
 
