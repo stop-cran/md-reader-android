@@ -8,7 +8,7 @@ Closes #<!-- issue -->
 
 <!-- Commands and steps run, the full SHA they describe, and results. Required: the full gate and SDK-free core commands in .github/copilot-instructions.md ("Build and test"). State clearly if not run. Durable evidence rules: .github/skills/pr-workflow/SKILL.md step 4. -->
 
-<!-- UI evidence: For user-visible menu/chrome changes, record the Material 3 components and roles used, plus any deviations and their reasons. Write "n/a" when this does not apply. For affected UI states, name screenshot evidence for each applicable combination below and explain every omitted combination (including why it is unaffected or skipped); attach screenshots unless they show private information. Write "n/a" when the change cannot affect UI.
+<!-- UI evidence: For user-visible menu/chrome changes, record the Material 3 components and roles used, plus any deviations and their reasons. The authoritative requirements are in [Kotlin and Compose instructions](.github/instructions/kotlin-compose.instructions.md). Write "n/a" when this does not apply. For affected UI states, name screenshot evidence for each applicable combination below and explain every omitted combination (including why it is unaffected or skipped); attach screenshots unless they show private information. Write "n/a" when the change cannot affect UI.
 - Light / font scale 1.0 / portrait
 - Light / font scale 1.0 / landscape
 - Light / font scale 2.0 / portrait
