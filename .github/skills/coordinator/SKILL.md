@@ -67,6 +67,12 @@ boundaries when deviating and report what changed and why.
    outside coordinated work follows the limits and the invocation below and
    checks `get_sessions_status` for other Gradle or emulator activity before
    starting.
+   **Grant integrity (#85):** Copy the worker's requested command and full SHA
+   verbatim into the grant, including the command's wrapper path, quoting,
+   escaping and arguments. Bind that grant to exactly one command and SHA; do
+   not reconstruct, normalize or "correct" the command. If the command or SHA
+   is missing, malformed or ambiguous, do not grant the run; ask the worker to
+   resend the exact command and full SHA.
    Grant one exact command and commit. Before granting, list running Java and
    emulator processes:
    `Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='emulator.exe' OR Name LIKE 'qemu-system%'" | Select-Object ProcessId, CreationDate, CommandLine | Format-List`.
@@ -89,6 +95,19 @@ boundaries when deviating and report what changed and why.
    inherited JDK 17: never set `JAVA_HOME` (a JBR 25 run failed
    `HttpTransportTest` as an environment error), never run `gradlew --stop`
    (daemons are shared across worktrees, so it kills other sessions' builds).
+   **Detekt-only quick check (#85):** For targeted feedback without the full
+   gate, the only task is `detekt`; grant exactly this command for the
+   requested full SHA:
+   `.\gradlew.bat --no-daemon "-Dorg.gradle.jvmargs=-Xmx2g" detekt`.
+   This invokes the root Detekt 1.23.8 task with the configuration, baseline
+   and source inputs declared in the root `build.gradle.kts`. Keep the existing
+   rules and limits; use the [Kotlin instruction](../../instructions/kotlin-compose.instructions.md)
+   and [pre-check in `pr-workflow`](../pr-workflow/SKILL.md) for the limits and
+   changed-file check. Apply the same resource preflight and host limits as
+   every Gradle run. In each start, finish or failure report, identify the
+   grant, exact command, full SHA and Detekt result; explicitly say that tests,
+   compilation/build checks, Android lint, assembly and the full gate were not
+   run.
    When other work is queued behind an emulator window, check
    in with its child after about 20 minutes and ask it to wrap up or justify an
    extension. Delegate emulator launch, validation and shutdown
