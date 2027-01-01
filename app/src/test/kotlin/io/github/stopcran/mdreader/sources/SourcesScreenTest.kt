@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
@@ -314,7 +315,7 @@ class SourcesScreenTest {
             document = OpenDocument(source, "# Loaded", 0L, true), error = "Refresh failed",
         ))
         rule.setContent { MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) } }
-        rule.onNodeWithText("Open Sources for operation details.").performClick()
+        rule.onNodeWithContentDescription("Open Sources for operation details.").performClick()
         rule.onNodeWithText("Refresh failed", substring = true).assertIsDisplayed()
         rule.runOnIdle { state = state.copy(document = null) }
         rule.onAllNodesWithText("Recently opened").assertCountEquals(1)
@@ -343,19 +344,28 @@ class SourcesScreenTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp-port")
-    fun `attention notice stays fully visible beside a wrapped offline date at double font scale`() {
+    fun `reader status stays clear of the final paragraph at double font scale`() {
         val source = DocumentSource("web:portrait-error", "https://example.com/doc.md",
             "https://example.com/doc.md", null, "doc.md")
-        val state = SourcesState(document = OpenDocument(source, "# Visible", 0L, true), error = "Refresh failed")
+        val markdown = (1..60).joinToString("\n\n") { "Paragraph $it." } + "\n\nFinal paragraph."
+        val state = SourcesState(document = OpenDocument(source, markdown, 0L, true), error = "Refresh failed")
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
             }
         }
-        val visible = rule.onNodeWithText("Open Sources for operation details.").fetchSemanticsNode().boundsInRoot
+        val status = rule.onNodeWithContentDescription("Open Sources for operation details.")
+        status.assertIsDisplayed()
+        val visible = status.fetchSemanticsNode().boundsInRoot
         val visibleDp = visible.height / rule.density.density
         assertTrue("Visible attention height: ${visibleDp}dp", visibleDp >= 48f)
-        assertUnclipped(rule.onNodeWithText("Open Sources for operation details."))
+        assertUnclipped(status)
+        val finalParagraph = rule.onNodeWithText("Final paragraph.").performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Final paragraph bottom ${finalParagraph.fetchSemanticsNode().boundsInRoot.bottom} " +
+                "must be above reader status top ${visible.top}",
+            finalParagraph.fetchSemanticsNode().boundsInRoot.bottom <= visible.top,
+        )
     }
 
     @Test
@@ -411,7 +421,7 @@ class SourcesScreenTest {
                 MdReaderTheme { SourcesScreen(state, {}, {}, {}, {}, {}, {}) }
             }
         }
-        rule.onNodeWithText("Open Sources for operation details.").performClick()
+        rule.onNodeWithContentDescription("Open Sources for operation details.").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("source-list").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("A long failed refresh message", substring = true).performTouchInput { swipeUp() }
         rule.waitForIdle()

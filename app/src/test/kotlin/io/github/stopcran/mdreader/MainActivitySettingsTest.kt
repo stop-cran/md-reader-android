@@ -65,7 +65,7 @@ class MainActivitySettingsTest {
         composeRule.runOnIdle { assertEquals(previous, settings.settings.value) }
         composeRule.onNodeWithTag("reader-drawer").performScrollToIndex(0)
         composeRule.onNodeWithContentDescription("Close menu").performClick()
-        composeRule.onNodeWithText("Open Sources for operation details.").performClick()
+        composeRule.onNodeWithContentDescription("Open Sources for operation details.").performClick()
         composeRule.onNodeWithText(message, substring = true).assertIsDisplayed()
     }
 }

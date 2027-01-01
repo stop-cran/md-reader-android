@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -71,7 +72,7 @@ class ImageRetryFocusTest {
         }
 
         val retryLabel = context.getString(R.string.images_retry)
-        rule.onNodeWithText("Open Sources for operation details.").performClick()
+        rule.onNodeWithContentDescription("Open Sources for operation details.").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty() }
         val retry = rule.onNodeWithText(retryLabel).performScrollTo().assertIsDisplayed()
         val node = retry.fetchSemanticsNode()
