@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -22,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -46,8 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.stopcran.mdreader.R
@@ -62,6 +66,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private const val SOURCE_SHEET_HEIGHT = 0.85f
+private val READER_STATUS_SCROLL_SPACE = 80.dp
 
 /**
  * Like `BackHandler`, but Back that [onBack] does not handle is forwarded to the next handler (normally the
@@ -256,12 +261,16 @@ private fun DocumentReading(
     linkText: (String) -> String,
 ) {
     val document = requireNotNull(state.document)
+    val hasStatus = state.error != null || state.permissionWarning || state.loading
+    val statusDescription = stringResource(R.string.source_attention)
     Box(Modifier.fillMaxSize()) {
         MarkdownReader(
             markdown = document.text,
             sourceIdentity = document.source.identity,
             onLink = { _, target -> onLink(target) },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(
+                bottom = if (hasStatus) READER_STATUS_SCROLL_SPACE else 0.dp,
+            ),
             listState = listState,
             justifyParagraphs = settings.justify,
             initialFragment = state.initialFragment,
@@ -272,10 +281,18 @@ private fun DocumentReading(
             linkText = linkText,
             imageContent = { image -> StoredReaderImage(image, state.images.files[image.target]) },
         )
-        if (state.error != null || state.permissionWarning || state.loading) {
-            TextButton(onClick = onSources,
-                modifier = Modifier.align(Alignment.BottomCenter).heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.source_attention), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (hasStatus) {
+            FilledTonalIconButton(
+                onClick = onSources,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(48.dp)
+                    .testTag("reader-status-control")
+                    .semantics { contentDescription = statusDescription },
+            ) {
+                if (state.loading && state.error == null && !state.permissionWarning) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("!", Modifier.clearAndSetSemantics { })
+                }
             }
         }
     }
